@@ -108,6 +108,21 @@ CREATE TABLE IF NOT EXISTS purchase_history_records (
 CREATE INDEX IF NOT EXISTS purchase_history_records_item_date_idx
   ON purchase_history_records(item_id, purchase_date DESC, purchase_id DESC);
 
+CREATE TABLE IF NOT EXISTS daily_closing_reports (
+  report_date DATE PRIMARY KEY,
+  opening_cash NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  cash_sales NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  online_sales NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  total_sales NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  total_expenses NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  ending_cash NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  expenses JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS daily_closing_reports_date_idx
+  ON daily_closing_reports(report_date DESC);
+
 WITH duplicate_pizza_prices AS (
   SELECT menu_item_id,
          ROW_NUMBER() OVER (

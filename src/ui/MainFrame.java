@@ -41,6 +41,9 @@ extends JFrame {
     private OrderHistoryPanel orderHistoryPanel;
     private SalesReportPanel salesReportPanel;
     private MenuManagementPanel menuManagementPanel;
+    private ItemPurchaseHistoryPanel itemPurchaseHistoryPanel;
+    private DailyClosingReportPanel dailyClosingReportPanel;
+    private ClosingMonthlySummaryPanel closingMonthlySummaryPanel;
     private JLabel serverStatusLabel;
 
     public MainFrame() {
@@ -112,6 +115,9 @@ extends JFrame {
             this.viewInventoryPanel.refresh();
         });
         this.menuManagementPanel = new MenuManagementPanel(() -> this.newOrderPanel.refreshMenuComboPublic());
+        this.itemPurchaseHistoryPanel = new ItemPurchaseHistoryPanel();
+        this.dailyClosingReportPanel = new DailyClosingReportPanel();
+        this.closingMonthlySummaryPanel = new ClosingMonthlySummaryPanel();
         
         jTabbedPane.addTab("New Order", this.newOrderPanel);
         jTabbedPane.addTab("Order History", this.orderHistoryPanel);
@@ -120,6 +126,9 @@ extends JFrame {
         jTabbedPane.addTab("Inventory", this.viewInventoryPanel);
         jTabbedPane.addTab("Add Stock", this.stockInPanel);
         jTabbedPane.addTab("Inventory History", this.billHistoryPanel);
+        jTabbedPane.addTab("Item Purchase History", this.itemPurchaseHistoryPanel);
+        jTabbedPane.addTab("Daily Closing Report", this.dailyClosingReportPanel);
+        jTabbedPane.addTab("Closing Monthly Summary", this.closingMonthlySummaryPanel);
         
         jTabbedPane.addChangeListener(changeEvent -> {
             int n = jTabbedPane.getSelectedIndex();
@@ -146,6 +155,19 @@ extends JFrame {
                 }
                 case 6: {
                     this.billHistoryPanel.refresh();
+                    break;
+                }
+                case 7: {
+                    this.itemPurchaseHistoryPanel.refreshDates();
+                    this.itemPurchaseHistoryPanel.refresh();
+                    break;
+                }
+                case 8: {
+                    this.dailyClosingReportPanel.refresh();
+                    break;
+                }
+                case 9: {
+                    this.closingMonthlySummaryPanel.refresh();
                 }
             }
         });
@@ -255,4 +277,3 @@ extends JFrame {
         }
     }
 }
-

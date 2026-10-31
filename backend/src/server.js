@@ -288,6 +288,102 @@ api.get('/stock-in/range', async (req, res) => { try { const [from, to] = dateRa
 api.get('/stock-in/:id', async (req, res) => { try { const r = (await query('SELECT stock_in_id AS "stockInId", bill_no AS "billNo", stock_date::text AS "stockDate", total_amount AS "totalAmount", remarks FROM stock_ins WHERE stock_in_id = $1', [req.params.id])).rows[0]; if (!r) return res.sendStatus(404); r.items = (await query('SELECT item_id AS "itemId", item_name AS "itemName", quantity, unit_price AS "unitPrice", line_total AS "lineTotal" FROM stock_in_items WHERE stock_in_id = $1', [req.params.id])).rows; res.json(r); } catch (e) { sendError(res, e); } });
 api.post('/stock-in', async (req, res) => { const client = await pool.connect(); try { await client.query('BEGIN'); const b = req.body; const stock = (await client.query('INSERT INTO stock_ins (bill_no, remarks, total_amount) VALUES ($1,$2,$3) RETURNING stock_in_id AS "stockInId"', [b.billNo, b.remarks || '', number(b.totalAmount)])).rows[0]; for (const item of b.items || []) { const itemId = number(item.itemId); const values = [stock.stockInId, itemId, item.itemName || '', number(item.quantity), number(item.unitPrice), number(item.lineTotal)]; await client.query('INSERT INTO stock_in_items (stock_in_id, item_id, item_name, quantity, unit_price, line_total) VALUES ($1,$2,$3,$4,$5,$6)', values); if (itemId > 0) await client.query('INSERT INTO inventory_items (item_id, item_name, quantity, last_unit_price) VALUES ($1,$2,$3,$4) ON CONFLICT (item_name) DO UPDATE SET quantity = inventory_items.quantity + EXCLUDED.quantity, last_unit_price = EXCLUDED.last_unit_price', [itemId, item.itemName || '', number(item.quantity), number(item.unitPrice)]); else await client.query('INSERT INTO inventory_items (item_name, quantity, last_unit_price) VALUES ($1,$2,$3) ON CONFLICT (item_name) DO UPDATE SET quantity = inventory_items.quantity + EXCLUDED.quantity, last_unit_price = EXCLUDED.last_unit_price', [item.itemName || '', number(item.quantity), number(item.unitPrice)]); } await client.query('COMMIT'); res.status(201).json(stock); } catch (e) { await client.query('ROLLBACK'); sendError(res, e); } finally { client.release(); } });
 
+const isClosingDate = (value) => typeof value === 'string'
+  && /^\d{4}-\d{2}-\d{2}$/.test(value)
+  && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+  && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+const parseClosingAmount = (value) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 && parsed <= 9999999999.99
+    && Math.abs(parsed * 100 - Math.round(parsed * 100)) < 1e-6
+    ? parsed
+    : null;
+};
+const closingReportSelect = `SELECT report_date::text AS date, opening_cash AS "openingCash",
+  cash_sales AS "cashSales", online_sales AS "onlineSales", total_sales AS sales,
+  total_expenses AS "expensesTotal", ending_cash AS "endingCash", expenses
+  FROM daily_closing_reports`;
+
+api.get('/closing-reports', async (req, res) => {
+  const [from, to] = dateRange(req);
+  if (!isClosingDate(from) || !isClosingDate(to) || from > to) {
+    return res.status(400).json({ error: 'Use a valid date range in YYYY-MM-DD format.' });
+  }
+  try {
+    res.json((await query(
+      `${closingReportSelect} WHERE report_date BETWEEN $1 AND $2 ORDER BY report_date`,
+      [from, to]
+    )).rows);
+  } catch (e) { sendError(res, e); }
+});
+
+api.get('/closing-reports/:date', async (req, res) => {
+  if (!isClosingDate(req.params.date)) return res.status(400).json({ error: 'Enter a valid report date.' });
+  try {
+    const report = (await query(
+      `${closingReportSelect} WHERE report_date = $1`,
+      [req.params.date]
+    )).rows[0];
+    if (!report) return res.sendStatus(404);
+    res.json(report);
+  } catch (e) { sendError(res, e); }
+});
+
+api.post('/closing-reports', async (req, res) => {
+  const body = req.body || {};
+  if (!isClosingDate(body.date)) return res.status(400).json({ error: 'Enter a valid report date.' });
+  const amountFields = [
+    ['openingCash', 'Opening cash'],
+    ['cashSales', 'Cash sales'],
+    ['onlineSales', 'Online sales'],
+    ['sales', 'Total sales'],
+    ['expensesTotal', 'Total expenses'],
+    ['endingCash', 'Ending cash']
+  ];
+  const amounts = {};
+  for (const [field, label] of amountFields) {
+    amounts[field] = parseClosingAmount(body[field]);
+    if (amounts[field] === null) return res.status(400).json({ error: `${label} must be a non-negative amount with at most two decimal places.` });
+  }
+  if (!Array.isArray(body.expenses) || body.expenses.length > 200) {
+    return res.status(400).json({ error: 'Expenses must be a list of no more than 200 entries.' });
+  }
+  const expenses = [];
+  for (const entry of body.expenses) {
+    const supplier = String(entry?.supplier || '').trim();
+    const bill = String(entry?.bill || '').trim();
+    const amount = parseClosingAmount(entry?.amount);
+    if (supplier.length > 150 || bill.length > 100 || amount === null) {
+      return res.status(400).json({ error: 'Each expense needs a valid amount, supplier up to 150 characters, and bill number up to 100 characters.' });
+    }
+    expenses.push({ supplier, bill, amount });
+  }
+  try {
+    const report = (await query(
+      `INSERT INTO daily_closing_reports
+        (report_date, opening_cash, cash_sales, online_sales, total_sales, total_expenses, ending_cash, expenses)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)
+       ON CONFLICT (report_date) DO UPDATE SET
+         opening_cash = EXCLUDED.opening_cash,
+         cash_sales = EXCLUDED.cash_sales,
+         online_sales = EXCLUDED.online_sales,
+         total_sales = EXCLUDED.total_sales,
+         total_expenses = EXCLUDED.total_expenses,
+         ending_cash = EXCLUDED.ending_cash,
+         expenses = EXCLUDED.expenses,
+         updated_at = NOW()
+       RETURNING report_date::text AS date, opening_cash AS "openingCash",
+         cash_sales AS "cashSales", online_sales AS "onlineSales", total_sales AS sales,
+         total_expenses AS "expensesTotal", ending_cash AS "endingCash", expenses`,
+      [
+        body.date, amounts.openingCash, amounts.cashSales, amounts.onlineSales,
+        amounts.sales, amounts.expensesTotal, amounts.endingCash, JSON.stringify(expenses)
+      ]
+    )).rows[0];
+    res.json(report);
+  } catch (e) { sendError(res, e); }
+});
+
 const purchaseUnits = new Set(['packet', 'kg', 'g', 'L', 'mL', 'piece', 'box']);
 api.get('/purchase-history/items', async (_req, res) => {
   try {
@@ -302,6 +398,13 @@ api.post('/purchase-history/items', async (req, res) => {
     if (result.rowCount) return res.status(201).json(result.rows[0]);
     const existing = await query('SELECT item_id AS "itemId", item_name AS "itemName" FROM purchase_history_items WHERE LOWER(BTRIM(item_name)) = LOWER(BTRIM($1))', [itemName]);
     return res.status(409).json({ error: `"${existing.rows[0]?.itemName || itemName}" already exists.` });
+  } catch (e) { sendError(res, e); }
+});
+api.delete('/purchase-history/items/:id', async (req, res) => {
+  try {
+    const result = await query('DELETE FROM purchase_history_items WHERE item_id = $1 RETURNING item_id', [req.params.id]);
+    if (!result.rowCount) return res.sendStatus(404);
+    res.sendStatus(204);
   } catch (e) { sendError(res, e); }
 });
 api.get('/purchase-history/items/:id/records', async (req, res) => {

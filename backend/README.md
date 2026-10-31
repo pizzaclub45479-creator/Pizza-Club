@@ -28,7 +28,18 @@ Purchase items and their records are stored in PostgreSQL and shared by both cli
 
 - `GET /api/purchase-history/items` lists items.
 - `POST /api/purchase-history/items` adds an item with an `itemName`.
+- `DELETE /api/purchase-history/items/:id` deletes an item and its purchase history.
 - `GET /api/purchase-history/items/:id/records?from=YYYY-MM-DD&to=YYYY-MM-DD` returns the item’s records and the total paid in that date range. Either date can be omitted.
 - `POST /api/purchase-history/items/:id/records` saves a purchase with `date`, `quantity`, `unit`, and `totalPaid`. The server calculates and stores the price per unit.
 
 Supported units are `packet`, `kg`, `g`, `L`, `mL`, `piece`, and `box`.
+
+## Daily closing reports
+
+Daily closing reports are stored in PostgreSQL and shared by the desktop and Android clients.
+
+- `GET /api/closing-reports?from=YYYY-MM-DD&to=YYYY-MM-DD` lists reports in an inclusive date range, including itemized expenses and bill references.
+- `GET /api/closing-reports/:date` loads one report by date.
+- `POST /api/closing-reports` creates or updates the report for `date`. The JSON body contains `openingCash`, `cashSales`, `onlineSales`, `sales`, `expensesTotal`, `endingCash`, and `expenses` (an array of `{ "supplier", "bill", "amount" }`).
+
+The backend applies the `daily_closing_reports` table migration from `schema.sql` at startup.

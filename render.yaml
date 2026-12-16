@@ -15,4 +15,3 @@ services:
 
 databases:
   - name: pizzaclub-db
-    plan: free

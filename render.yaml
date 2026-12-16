@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: bkr-fastfood-backend
+    name: pizzaclub-backend
     runtime: node
     plan: free
     rootDir: backend
@@ -10,9 +10,9 @@ services:
     envVars:
       - key: DATABASE_URL
         fromDatabase:
-          name: bkr-fastfood-db
+          name: pizzaclub-db
           property: connectionString
 
 databases:
-  - name: bkr-fastfood-db
+  - name: pizzaclub-db
     plan: free

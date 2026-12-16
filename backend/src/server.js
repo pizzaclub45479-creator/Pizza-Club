@@ -27,10 +27,68 @@ const query = (text, values = []) => {
 
 const number = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const dateRange = (req) => [req.query.from || req.query.startDate || req.query.date || '1900-01-01', req.query.to || req.query.endDate || req.query.date || '2999-12-31'];
-const sendError = (res, error) => res.status(error.code === '23505' ? 409 : 500).json({ error: error.message });
+const pakistanDate = () => {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(new Date());
+  const value = (type) => parts.find((part) => part.type === type).value;
+  return `${value('year')}-${value('month')}-${value('day')}`;
+};
+const sendError = (res, error) => res.status(error.status || (error.code === '23505' ? 409 : 500)).json({ error: error.message });
+const normalizedOrderText = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const orderAmountKey = (value) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed.toFixed(2) : '0.00';
+};
+const sameOrderItems = (submitted, existing) => {
+  if (!Array.isArray(submitted) || submitted.length === 0 || submitted.length !== existing.length) return false;
+  const fingerprint = (item) => [
+    normalizedOrderText(item.menuItemName),
+    number(item.quantity, 1),
+    orderAmountKey(item.unitPrice),
+    orderAmountKey(item.lineTotal)
+  ].join('\u0000');
+  const submittedItems = submitted.map(fingerprint).sort();
+  const existingItems = existing.map(fingerprint).sort();
+  return submittedItems.every((item, index) => item === existingItems[index]);
+};
 
-const menuSelect = `SELECT DISTINCT ON (LOWER(BTRIM(category)), LOWER(BTRIM(name)), LOWER(BTRIM(size))) menu_item_id AS "menuItemId", name, category, price, size, active FROM menu_items`;
+const menuSelect = (table = 'menu_items') => `SELECT DISTINCT ON (LOWER(BTRIM(category)), LOWER(BTRIM(name)), LOWER(BTRIM(size))) menu_item_id AS "menuItemId", name, category, price, size, active FROM ${table}`;
 const inventorySelect = `SELECT item_id AS "itemId", item_name AS "itemName", quantity, reorder_level AS "reorderLevel", last_unit_price AS "lastUnitPrice" FROM inventory_items`;
+const menuTable = (mode) => mode === 'offers' ? 'menu_offer_items' : 'menu_items';
+const validMenuMode = (mode) => mode === 'regular' || mode === 'offers';
+const getMenuMode = async (client = pool) => {
+  const result = await client.query(
+    `SELECT CASE
+       WHEN active_menu = 'offers'
+        AND (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Karachi')::date > DATE '2026-12-31'
+       THEN 'regular'
+       ELSE active_menu
+     END AS "activeMenu"
+     FROM menu_settings WHERE singleton = TRUE`
+  );
+  return result.rows[0]?.activeMenu || 'regular';
+};
+const resolveMenuMode = async (mode, client = pool) => {
+  if (mode == null || mode === '') return getMenuMode(client);
+  if (!validMenuMode(mode)) {
+    throw Object.assign(new Error('Menu mode must be regular or offers.'), { status: 400 });
+  }
+  return mode;
+};
+const normalizeMenuItems = (items) => {
+  if (!Array.isArray(items) || items.length === 0 || items.length > 500) return null;
+  const normalized = [];
+  for (const item of items) {
+    const name = String(item?.name || '').trim();
+    const category = String(item?.category || '').trim();
+    const size = String(item?.size || '').trim();
+    const price = Number(item?.price);
+    if (!name || !Number.isFinite(price) || price < 0) return null;
+    normalized.push({ name, category, size, price, active: item?.active !== false });
+  }
+  return normalized;
+};
 
 app.get('/health', async (_req, res) => {
   if (!pool) return res.status(503).json({ status: 'ok', database: 'not-configured' });
@@ -45,7 +103,10 @@ api.get('/offline/bootstrap', async (_req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    const menu = (await client.query(`${menuSelect} ORDER BY LOWER(BTRIM(category)), LOWER(BTRIM(name)), LOWER(BTRIM(size)), menu_item_id`)).rows;
+    const activeMenu = await getMenuMode(client);
+    const regularMenu = (await client.query(`${menuSelect('menu_items')} ORDER BY LOWER(BTRIM(category)), LOWER(BTRIM(name)), LOWER(BTRIM(size)), menu_item_id`)).rows;
+    const offerMenu = (await client.query(`${menuSelect('menu_offer_items')} ORDER BY LOWER(BTRIM(category)), LOWER(BTRIM(name)), LOWER(BTRIM(size)), menu_item_id`)).rows;
+    const menu = activeMenu === 'offers' ? offerMenu : regularMenu;
     const inventory = (await client.query(`${inventorySelect} ORDER BY item_name`)).rows;
     const orders = (await client.query(
       `SELECT order_id AS "orderId", order_no AS "orderNo", order_date::text AS "orderDate",
@@ -102,7 +163,7 @@ api.get('/offline/bootstrap', async (_req, res) => {
     )).rows;
 
     await client.query('COMMIT');
-    res.json({ menu, inventory, orders, stockIns, purchaseItems, purchaseRecords, closingReports, flyerMenu, adjustments: [], pending: [] });
+    res.json({ menu, regularMenu, offerMenu, activeMenu, inventory, orders, stockIns, purchaseItems, purchaseRecords, closingReports, flyerMenu, adjustments: [], pending: [] });
   } catch (e) {
     await client.query('ROLLBACK');
     sendError(res, e);
@@ -129,9 +190,10 @@ api.post('/offline/sync/clear', async (req, res) => {
       await client.query('COMMIT');
       return res.json({ clientOperationId, target });
     }
+    const mode = await resolveMenuMode(req.body?.menuMode, client);
     await client.query(target === 'inventory'
       ? 'DELETE FROM inventory_items'
-      : 'DELETE FROM menu_items');
+      : `DELETE FROM ${menuTable(mode)}`);
     await client.query(
       'INSERT INTO offline_sync_operations (client_operation_id, operation_type) VALUES ($1, $2)',
       [clientOperationId, `clear-${target}`]
@@ -217,8 +279,68 @@ api.post('/offline/sync/flyer', async (req, res) => {
   }
 });
 
-api.get('/menu/active', async (_req, res) => { try { res.json((await query(`${menuSelect} WHERE active = TRUE ORDER BY LOWER(BTRIM(category)), LOWER(BTRIM(name)), LOWER(BTRIM(size)), menu_item_id`)).rows); } catch (e) { sendError(res, e); } });
-api.get('/menu', async (_req, res) => { try { res.json((await query(`${menuSelect} ORDER BY LOWER(BTRIM(category)), LOWER(BTRIM(name)), LOWER(BTRIM(size)), menu_item_id`)).rows); } catch (e) { sendError(res, e); } });
+api.get('/menu/mode', async (_req, res) => {
+  try { res.json({ activeMenu: await getMenuMode() }); }
+  catch (e) { sendError(res, e); }
+});
+api.put('/menu/mode', async (req, res) => {
+  const mode = req.body?.mode;
+  if (!validMenuMode(mode)) return res.status(400).json({ error: 'Menu mode must be regular or offers.' });
+  try {
+    if (mode === 'offers') {
+      if (pakistanDate() > '2026-12-31') {
+        return res.status(409).json({ error: 'The 15-day opening offers ended on Dec 31, 2026.' });
+      }
+      const offers = await query('SELECT 1 FROM menu_offer_items LIMIT 1');
+      if (!offers.rowCount) return res.status(409).json({ error: 'Load the opening-offer menu before selecting it.' });
+    }
+    await query('UPDATE menu_settings SET active_menu = $1 WHERE singleton = TRUE', [mode]);
+    res.json({ activeMenu: mode });
+  } catch (e) { sendError(res, e); }
+});
+api.put('/menu/catalogs', async (req, res) => {
+  const regular = normalizeMenuItems(req.body?.regular);
+  const offers = normalizeMenuItems(req.body?.offers);
+  if (!regular || !offers) {
+    return res.status(400).json({ error: 'Both menus must contain 1–500 valid, non-empty items.' });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('DELETE FROM menu_items');
+    await client.query('DELETE FROM menu_offer_items');
+    for (const item of regular) {
+      await client.query(
+        'INSERT INTO menu_items (name, category, price, size, active) VALUES ($1,$2,$3,$4,$5)',
+        [item.name, item.category, item.price, item.size, item.active]
+      );
+    }
+    for (const item of offers) {
+      await client.query(
+        'INSERT INTO menu_offer_items (name, category, price, size, active) VALUES ($1,$2,$3,$4,$5)',
+        [item.name, item.category, item.price, item.size, item.active]
+      );
+    }
+    await client.query("UPDATE menu_settings SET active_menu = 'regular' WHERE singleton = TRUE");
+    await client.query('COMMIT');
+    res.json({ regularCount: regular.length, offerCount: offers.length, activeMenu: 'regular' });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    sendError(res, e);
+  } finally { client.release(); }
+});
+api.get('/menu/active', async (req, res) => {
+  try {
+    const mode = await resolveMenuMode(req.query.mode);
+    res.json((await query(`${menuSelect(menuTable(mode))} WHERE active = TRUE ORDER BY LOWER(BTRIM(category)), LOWER(BTRIM(name)), LOWER(BTRIM(size)), menu_item_id`)).rows);
+  } catch (e) { sendError(res, e); }
+});
+api.get('/menu', async (req, res) => {
+  try {
+    const mode = await resolveMenuMode(req.query.mode);
+    res.json((await query(`${menuSelect(menuTable(mode))} ORDER BY LOWER(BTRIM(category)), LOWER(BTRIM(name)), LOWER(BTRIM(size)), menu_item_id`)).rows);
+  } catch (e) { sendError(res, e); }
+});
 api.post('/menu/flyer', async (_req, res) => {
   const client = await pool.connect();
   try {
@@ -236,7 +358,7 @@ api.put('/menu/flyer/restore', async (_req, res) => {
   try {
     await client.query('BEGIN');
     const saved = await client.query('SELECT name, category, price, size, active FROM menu_flyer_items ORDER BY flyer_item_id');
-    if (!saved.rowCount) return res.status(404).json({ error: 'No BKR Flyer menu has been saved yet.' });
+    if (!saved.rowCount) return res.status(404).json({ error: 'No saved menu is available to restore.' });
     await client.query('DELETE FROM menu_items');
     await client.query('INSERT INTO menu_items (name, category, price, size, active) SELECT name, category, price, size, active FROM menu_flyer_items ORDER BY flyer_item_id');
     await client.query('COMMIT');
@@ -248,15 +370,36 @@ api.post('/menu', async (req, res) => {
     const name = req.body.name || '';
     const category = req.body.category || '';
     const size = req.body.size || '';
-    const existing = await query('SELECT menu_item_id AS "menuItemId" FROM menu_items WHERE LOWER(BTRIM(name)) = LOWER(BTRIM($1)) AND LOWER(BTRIM(category)) = LOWER(BTRIM($2)) AND LOWER(BTRIM(size)) = LOWER(BTRIM($3)) LIMIT 1', [name, category, size]);
+    const mode = await resolveMenuMode(req.body.menuMode);
+    const table = menuTable(mode);
+    const existing = await query(`SELECT menu_item_id AS "menuItemId" FROM ${table} WHERE LOWER(BTRIM(name)) = LOWER(BTRIM($1)) AND LOWER(BTRIM(category)) = LOWER(BTRIM($2)) AND LOWER(BTRIM(size)) = LOWER(BTRIM($3)) LIMIT 1`, [name, category, size]);
     if (existing.rowCount) return res.json(existing.rows[0]);
-    const r = await query('INSERT INTO menu_items (name, category, price, size, active) VALUES ($1,$2,$3,$4,$5) RETURNING menu_item_id AS "menuItemId"', [name, category, number(req.body.price), size, req.body.active !== false]); res.status(201).json(r.rows[0]);
+    const r = await query(`INSERT INTO ${table} (name, category, price, size, active) VALUES ($1,$2,$3,$4,$5) RETURNING menu_item_id AS "menuItemId"`, [name, category, number(req.body.price), size, req.body.active !== false]); res.status(201).json(r.rows[0]);
   } catch (e) { sendError(res, e); }
 });
 api.put('/menu', async (req, res) => {
-  try { const r = await query('UPDATE menu_items SET name = COALESCE($1, name), category = COALESCE($2, category), price = COALESCE($3, price), size = COALESCE($4, size), active = COALESCE($5, active) WHERE menu_item_id = $6 RETURNING menu_item_id AS "menuItemId"', [req.body.name, req.body.category, req.body.price == null ? null : number(req.body.price), req.body.size, req.body.active == null ? null : Boolean(req.body.active), req.body.menuItemId || req.body.id]); if (!r.rowCount) return res.sendStatus(404); res.json(r.rows[0]); } catch (e) { sendError(res, e); }
+  try {
+    const mode = await resolveMenuMode(req.body.menuMode);
+    const r = await query(`UPDATE ${menuTable(mode)} SET name = COALESCE($1, name), category = COALESCE($2, category), price = COALESCE($3, price), size = COALESCE($4, size), active = COALESCE($5, active) WHERE menu_item_id = $6 RETURNING menu_item_id AS "menuItemId"`, [req.body.name, req.body.category, req.body.price == null ? null : number(req.body.price), req.body.size, req.body.active == null ? null : Boolean(req.body.active), req.body.menuItemId || req.body.id]);
+    if (!r.rowCount) return res.sendStatus(404);
+    res.json(r.rows[0]);
+  } catch (e) { sendError(res, e); }
 });
-api.delete('/menu/:id', async (req, res) => { try { await query('DELETE FROM menu_items WHERE menu_item_id = $1', [req.params.id]); res.sendStatus(204); } catch (e) { sendError(res, e); } });
+api.put('/menu/:id/status', async (req, res) => {
+  try {
+    const mode = await resolveMenuMode(req.body.menuMode);
+    const r = await query(`UPDATE ${menuTable(mode)} SET active = $1 WHERE menu_item_id = $2 RETURNING menu_item_id AS "menuItemId"`, [Boolean(req.body.active), req.params.id]);
+    if (!r.rowCount) return res.sendStatus(404);
+    res.json(r.rows[0]);
+  } catch (e) { sendError(res, e); }
+});
+api.delete('/menu/:id', async (req, res) => {
+  try {
+    const mode = await resolveMenuMode(req.query.mode);
+    await query(`DELETE FROM ${menuTable(mode)} WHERE menu_item_id = $1`, [req.params.id]);
+    res.sendStatus(204);
+  } catch (e) { sendError(res, e); }
+});
 
 api.get('/inventory', async (req, res) => { try { const search = String(req.query.search || '').trim(); const r = await query(`${inventorySelect} ${search ? 'WHERE item_name ILIKE $1' : ''} ORDER BY item_name`, search ? [`%${search}%`] : []); res.json(r.rows); } catch (e) { sendError(res, e); } });
 api.get('/inventory/low-stock', async (_req, res) => { try { res.json((await query(`${inventorySelect} WHERE quantity <= reorder_level ORDER BY item_name`)).rows); } catch (e) { sendError(res, e); } });
@@ -495,6 +638,24 @@ api.get('/orders/sales', async (req, res) => { try { const [from, to] = dateRang
 api.get('/sales/date/:date', async (req, res) => { try { const r = await query('SELECT COALESCE(SUM(total_amount),0) AS "totalSales", COUNT(*)::int AS "orderCount" FROM orders WHERE order_date = $1', [req.params.date]); res.json(r.rows[0]); } catch (e) { sendError(res, e); } });
 api.get('/orders/count', async (req, res) => { try { const [from, to] = dateRange(req); const r = await query('SELECT COUNT(*)::int AS "orderCount" FROM orders WHERE order_date BETWEEN $1 AND $2', [from, to]); res.json(r.rows[0]); } catch (e) { sendError(res, e); } });
 api.get('/orders/item-sales', async (req, res) => { try { const [from, to] = dateRange(req); res.json((await query('SELECT menu_item_name AS "itemName", SUM(quantity)::int AS quantity, SUM(line_total) AS "totalSales" FROM order_items oi JOIN orders o USING (order_id) WHERE o.order_date BETWEEN $1 AND $2 GROUP BY menu_item_name ORDER BY menu_item_name', [from, to])).rows); } catch (e) { sendError(res, e); } });
+api.put('/orders/:id/payment-type', async (req, res) => {
+  const orderId = Number(req.params.id);
+  const paymentType = String(req.body?.paymentType || '').trim();
+  if (!Number.isInteger(orderId) || orderId < 1) return res.status(400).json({ error: 'Invalid order ID.' });
+  if (!['Cash', 'Card', 'Online'].includes(paymentType)) {
+    return res.status(400).json({ error: 'Payment type must be Cash, Card, or Online.' });
+  }
+  try {
+    const result = await query(
+      `UPDATE orders SET payment_type = $1 WHERE order_id = $2
+       RETURNING order_id AS "orderId", order_no AS "orderNo", order_date::text AS "orderDate",
+                 payment_type AS "paymentType", total_amount AS "totalAmount"`,
+      [paymentType, orderId]
+    );
+    if (!result.rowCount) return res.sendStatus(404);
+    res.json(result.rows[0]);
+  } catch (e) { sendError(res, e); }
+});
 api.get('/orders/:id', async (req, res) => { try { const order = (await query('SELECT order_id AS "orderId", order_no AS "orderNo", order_date::text AS "orderDate", order_time::text AS "orderTime", customer_name AS "customerName", order_type AS "orderType", table_number AS "tableNumber", payment_type AS "paymentType", subtotal, discount, delivery_charge AS "deliveryCharge", service_charge_percent AS "serviceChargePercent", service_charge AS "serviceCharge", total_amount AS "totalAmount", status FROM orders WHERE order_id = $1', [req.params.id])).rows[0]; if (!order) return res.sendStatus(404); order.items = (await query('SELECT menu_item_id AS "menuItemId", menu_item_name AS "menuItemName", quantity, unit_price AS "unitPrice", line_total AS "lineTotal" FROM order_items WHERE order_id = $1 ORDER BY order_item_id', [req.params.id])).rows; res.json(order); } catch (e) { sendError(res, e); } });
 api.post('/orders', async (req, res) => {
   const client = await pool.connect();
@@ -515,9 +676,50 @@ api.post('/orders', async (req, res) => {
         await client.query('COMMIT');
         return res.json(existing);
       }
-    } else {
-      await client.query("SELECT pg_advisory_xact_lock(hashtext('orders-' || (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Karachi')::date::text))");
     }
+    await client.query(
+      `SELECT pg_advisory_xact_lock(hashtext(
+         'orders-' || COALESCE($1::date::text, (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Karachi')::date::text)
+       ))`,
+      [b.orderDate || null]
+    );
+
+    if (b.allowDuplicate !== true) {
+      const candidates = (await client.query(
+        `SELECT order_id AS "orderId", order_no AS "orderNo", order_date::text AS "orderDate",
+                order_time::text AS "orderTime"
+         FROM orders
+         WHERE order_date = COALESCE($1::date, (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Karachi')::date)
+           AND customer_name = $2 AND order_type = $3 AND table_number = $4 AND payment_type = $5
+           AND subtotal = $6 AND discount = $7 AND delivery_charge = $8
+           AND service_charge_percent = $9 AND service_charge = $10 AND total_amount = $11
+           AND status = $12
+         ORDER BY order_time, order_id`,
+        [
+          b.orderDate || null, b.customerName || '', b.orderType || 'Dine In',
+          b.tableNumber || '', b.paymentType || 'Cash', number(b.subtotal),
+          number(b.discount), number(b.deliveryCharge), number(b.serviceChargePercent),
+          number(b.serviceCharge), number(b.totalAmount), b.status || 'Completed'
+        ]
+      )).rows;
+
+      for (const candidate of candidates) {
+        const existingItems = (await client.query(
+          `SELECT menu_item_name AS "menuItemName", quantity, unit_price AS "unitPrice",
+                  line_total AS "lineTotal"
+           FROM order_items WHERE order_id = $1 ORDER BY order_item_id`,
+          [candidate.orderId]
+        )).rows;
+        if (!sameOrderItems(b.items || [], existingItems)) continue;
+
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          error: `This order matches existing order ${candidate.orderNo}. Confirm it explicitly to save another copy.`,
+          duplicateOrder: candidate
+        });
+      }
+    }
+
     const orderNo = clientOrderId && b.orderNo ? String(b.orderNo) : await nextOrderNo(client);
     const order = (await client.query(
       `INSERT INTO orders
@@ -778,7 +980,7 @@ app.use((err, _req, res, _next) => sendError(res, err));
 
 async function start() {
   if (pool) { const schema = await fs.readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'schema.sql'), 'utf8'); await pool.query(schema); }
-  app.listen(port, '0.0.0.0', () => console.log(`BKR backend listening on ${port}`));
+  app.listen(port, '0.0.0.0', () => console.log(`Pizza Club backend listening on ${port}`));
 }
 
 start().catch((error) => { console.error(error); process.exit(1); });

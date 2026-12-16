@@ -35,7 +35,7 @@ public class ClosingMonthlySummaryPanel extends JPanel {
     private final JLabel statusLabel = new JLabel(" ");
     private final List<DailyClosingReport> reports = new ArrayList<>();
     private final DefaultTableModel tableModel = new DefaultTableModel(
-        new String[]{"Date", "Cash Sales", "Online Sales", "Total Expenses", "Total Sales", "Ending Cash", "Details"}, 0
+        new String[]{"Date", "Opening Cash", "Cash Sales", "Online Sales", "Total Expenses", "Total Sales", "Ending Cash", "Details"}, 0
     ) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
@@ -43,7 +43,7 @@ public class ClosingMonthlySummaryPanel extends JPanel {
 
     public ClosingMonthlySummaryPanel() {
         setLayout(new BorderLayout(10, 10));
-        setBackground(UIHelper.DARK_BG);
+        setBackground(UIHelper.PAGE_BG);
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         monthField.setText(YearMonth.now().toString());
         add(buildControls(), BorderLayout.NORTH);
@@ -60,9 +60,9 @@ public class ClosingMonthlySummaryPanel extends JPanel {
         JPanel filter = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 6));
         filter.setOpaque(false);
         JLabel monthLabel = new JLabel("Filter month (YYYY-MM):");
-        monthLabel.setForeground(UIHelper.TEXT_WHITE);
+        monthLabel.setForeground(UIHelper.TEXT_PRIMARY);
         UIHelper.styleTextField(monthField);
-        JButton apply = UIHelper.createButton("Apply Month", UIHelper.BKR_GOLD, Color.BLACK, 13);
+        JButton apply = UIHelper.createButton("Apply Month", UIHelper.BRAND_GOLD, Color.BLACK, 13);
         apply.addActionListener(event -> refresh());
         filter.add(monthLabel);
         filter.add(monthField);
@@ -73,8 +73,8 @@ public class ClosingMonthlySummaryPanel extends JPanel {
         totals.setOpaque(false);
         styleTotal(cashTotal, new Color(60, 130, 70));
         styleTotal(onlineTotal, new Color(40, 100, 180));
-        styleTotal(expensesTotal, UIHelper.BKR_GOLD);
-        styleTotal(salesTotal, UIHelper.BKR_RED);
+        styleTotal(expensesTotal, UIHelper.BRAND_GOLD);
+        styleTotal(salesTotal, UIHelper.BRAND_RED);
         totals.add(cashTotal);
         totals.add(onlineTotal);
         totals.add(expensesTotal);
@@ -87,18 +87,18 @@ public class ClosingMonthlySummaryPanel extends JPanel {
         label.setFont(new Font("Segoe UI", Font.BOLD, 14));
         label.setOpaque(true);
         label.setBackground(background);
-        label.setForeground(background.equals(UIHelper.BKR_GOLD) ? Color.BLACK : Color.WHITE);
+        label.setForeground(background.equals(UIHelper.BRAND_GOLD) ? Color.BLACK : Color.WHITE);
         label.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
     }
 
     private JScrollPane buildReportTable() {
         reportTable.setRowHeight(34);
         UIHelper.styleTable(reportTable);
-        reportTable.getColumnModel().getColumn(6).setCellRenderer(new DefaultTableCellRenderer() {
+        reportTable.getColumnModel().getColumn(7).setCellRenderer(new DefaultTableCellRenderer() {
             @Override
             public Component getTableCellRendererComponent(JTable table, Object value,
                     boolean selected, boolean focus, int row, int column) {
-                JButton button = UIHelper.createButton("See Report in Details", UIHelper.BKR_RED, Color.WHITE, 12);
+                JButton button = UIHelper.createButton("See Report in Details", UIHelper.BRAND_RED, Color.WHITE, 12);
                 button.setPreferredSize(new java.awt.Dimension(170, 28));
                 return button;
             }
@@ -107,7 +107,7 @@ public class ClosingMonthlySummaryPanel extends JPanel {
             @Override public void mouseClicked(java.awt.event.MouseEvent event) {
                 int row = reportTable.rowAtPoint(event.getPoint());
                 int column = reportTable.columnAtPoint(event.getPoint());
-                if (row >= 0 && column == 6) showDetails(reportAt(row));
+                if (row >= 0 && column == 7) showDetails(reportAt(row));
             }
         });
         JScrollPane scroll = new JScrollPane(reportTable);
@@ -147,6 +147,7 @@ public class ClosingMonthlySummaryPanel extends JPanel {
                 sales = sales.add(report.getSales());
                 tableModel.addRow(new Object[]{
                     report.getDate().toString(),
+                    money(report.getOpeningCash()),
                     money(report.getCashSales()),
                     money(report.getOnlineSales()),
                     money(report.getExpensesTotal()),
@@ -185,12 +186,12 @@ public class ClosingMonthlySummaryPanel extends JPanel {
         details.add(totals, BorderLayout.NORTH);
 
         DefaultTableModel expenseModel = new DefaultTableModel(
-            new String[]{"Supplier / Store", "Bill / Receipt", "Amount Paid"}, 0
+            new String[]{"Supplier / Store", "Bill Amount"}, 0
         ) {
             @Override public boolean isCellEditable(int row, int column) { return false; }
         };
         for (Expense expense : report.getExpenses()) {
-            expenseModel.addRow(new Object[]{expense.getSupplier(), expense.getBill(), money(expense.getAmount())});
+            expenseModel.addRow(new Object[]{expense.getSupplier(), money(expense.getAmount())});
         }
         JTable expenseTable = new JTable(expenseModel);
         expenseTable.setRowHeight(28);
@@ -200,7 +201,7 @@ public class ClosingMonthlySummaryPanel extends JPanel {
         details.add(scroll, BorderLayout.CENTER);
         JLabel heading = new JLabel("Daily report and grocery purchase bills · " + report.getDate());
         heading.setFont(new Font("Segoe UI", Font.BOLD, 15));
-        heading.setForeground(UIHelper.BKR_GOLD);
+        heading.setForeground(UIHelper.BRAND_AMBER);
         details.add(heading, BorderLayout.SOUTH);
         JOptionPane.showMessageDialog(this, details, "Closing Report Details", JOptionPane.PLAIN_MESSAGE);
     }

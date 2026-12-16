@@ -12,7 +12,9 @@ import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
+import javax.swing.SwingUtilities;
 import javax.swing.JTextArea;
 import javax.swing.SwingWorker;
 import util.UIHelper;
@@ -30,12 +32,12 @@ public class OfflineSyncCenterDialog extends JDialog {
         setSize(700, 470);
         setMinimumSize(new Dimension(620, 400));
         setLocationRelativeTo(owner);
-        getContentPane().setBackground(UIHelper.DARK_BG);
+        getContentPane().setBackground(UIHelper.PAGE_BG);
         setLayout(new BorderLayout(12, 12));
         ((javax.swing.JPanel) getContentPane()).setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
 
         statusLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
-        statusLabel.setForeground(UIHelper.TEXT_WHITE);
+        statusLabel.setForeground(UIHelper.TEXT_PRIMARY);
         add(statusLabel, BorderLayout.NORTH);
 
         activity.setEditable(false);
@@ -46,15 +48,15 @@ public class OfflineSyncCenterDialog extends JDialog {
         UIHelper.styleScrollPane(scrollPane);
         add(scrollPane, BorderLayout.CENTER);
 
-        JButton closeButton = UIHelper.createButton("Close", UIHelper.PANEL_BG, UIHelper.TEXT_WHITE, 13);
+        JButton closeButton = UIHelper.createButton("Close", UIHelper.PANEL_BG, UIHelper.TEXT_PRIMARY, 13);
         closeButton.addActionListener(event -> dispose());
-        prepareButton = UIHelper.createButton("Prepare / Refresh Offline Data", UIHelper.BKR_GOLD, java.awt.Color.BLACK, 13);
+        prepareButton = UIHelper.createButton("Prepare / Refresh Offline Data", UIHelper.BRAND_GOLD, java.awt.Color.BLACK, 13);
         prepareButton.addActionListener(event -> runTask("prepare"));
-        ordersButton = UIHelper.createButton("Update Orders", UIHelper.BKR_RED, java.awt.Color.WHITE, 13);
+        ordersButton = UIHelper.createButton("Update Orders", UIHelper.BRAND_RED, java.awt.Color.WHITE, 13);
         ordersButton.addActionListener(event -> runTask("orders"));
-        inventoryButton = UIHelper.createButton("Update Inventory", UIHelper.BKR_RED, java.awt.Color.WHITE, 13);
+        inventoryButton = UIHelper.createButton("Update Inventory", UIHelper.BRAND_RED, java.awt.Color.WHITE, 13);
         inventoryButton.addActionListener(event -> runTask("inventory"));
-        syncButton = UIHelper.createButton("Sync All Pending", UIHelper.BKR_RED_DARK, java.awt.Color.WHITE, 13);
+        syncButton = UIHelper.createButton("Sync All Pending", UIHelper.BRAND_RED_DARK, java.awt.Color.WHITE, 13);
         syncButton.addActionListener(event -> runTask("all"));
 
         javax.swing.JPanel buttons = new javax.swing.JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));

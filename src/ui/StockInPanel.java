@@ -47,7 +47,7 @@ extends JPanel {
     public StockInPanel(Runnable runnable) {
         this.onSaved = runnable;
         this.setLayout(new BorderLayout(12, 12));
-        this.setBackground(UIHelper.DARK_BG);
+        this.setBackground(UIHelper.PAGE_BG);
         this.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         this.add((Component)this.buildEntryForm(), "North");
         this.add((Component)this.buildLineItemsTable(), "Center");
@@ -74,21 +74,21 @@ extends JPanel {
         UIHelper.styleTextField(this.priceField);
         this.priceField.setPreferredSize(new Dimension(100, 34));
 
-        JButton jButton = UIHelper.createButton("+ Add Line", UIHelper.BKR_RED, Color.WHITE, 14);
+        JButton jButton = UIHelper.createButton("+ Add Line", UIHelper.BRAND_RED, Color.WHITE, 14);
         jButton.setPreferredSize(new Dimension(130, 36));
         jButton.addActionListener(actionEvent -> this.addLineItem());
 
         JLabel jLabel = new JLabel("Item Name:");
         jLabel.setFont(font);
-        jLabel.setForeground(UIHelper.TEXT_WHITE);
+        jLabel.setForeground(UIHelper.TEXT_PRIMARY);
 
         JLabel jLabel2 = new JLabel("Quantity:");
         jLabel2.setFont(font);
-        jLabel2.setForeground(UIHelper.TEXT_WHITE);
+        jLabel2.setForeground(UIHelper.TEXT_PRIMARY);
 
-        JLabel jLabel3 = new JLabel("Price (Rs.):");
+        JLabel jLabel3 = new JLabel("Purchase Cost (Rs.):");
         jLabel3.setFont(font);
-        jLabel3.setForeground(UIHelper.TEXT_WHITE);
+        jLabel3.setForeground(UIHelper.TEXT_PRIMARY);
 
         jPanel.add(jLabel);
         jPanel.add(this.itemNameField);
@@ -103,14 +103,14 @@ extends JPanel {
         jLabel4.setForeground(UIHelper.TEXT_MUTED);
 
         JPanel jPanel2 = new JPanel(new BorderLayout(4, 4));
-        jPanel2.setBackground(UIHelper.DARK_BG);
+        jPanel2.setBackground(UIHelper.PAGE_BG);
         jPanel2.add((Component)jPanel, "Center");
         jPanel2.add((Component)jLabel4, "South");
         return jPanel2;
     }
 
     private JComponent buildLineItemsTable() {
-        Object[] objectArray = new String[]{"Item Name", "Quantity", "Total (Rs.)"};
+        Object[] objectArray = new String[]{"Item Name", "Quantity", "Purchase Cost (Rs.)"};
         this.lineTableModel = new DefaultTableModel(objectArray, 0){
 
             @Override
@@ -126,7 +126,7 @@ extends JPanel {
         this.lineTable.getColumnModel().getColumn(1).setCellRenderer(defaultTableCellRenderer);
         this.lineTable.getColumnModel().getColumn(2).setCellRenderer(defaultTableCellRenderer);
 
-        JButton jButton = UIHelper.createButton("Remove Selected Line", UIHelper.BKR_RED, Color.WHITE, 13);
+        JButton jButton = UIHelper.createButton("Remove Selected Line", UIHelper.BRAND_RED, Color.WHITE, 13);
         jButton.setPreferredSize(new Dimension(200, 34));
         jButton.addActionListener(actionEvent -> {
             int n = this.lineTable.getSelectedRow();
@@ -160,9 +160,9 @@ extends JPanel {
 
         this.totalLabel = new JLabel("Total: Rs. 0.00");
         this.totalLabel.setFont(new Font("SansSerif", 1, 22));
-        this.totalLabel.setForeground(UIHelper.BKR_GOLD_BRIGHT);
+        this.totalLabel.setForeground(UIHelper.BRAND_AMBER);
 
-        JButton jButton = UIHelper.createButton("Save & Generate Bill", UIHelper.BKR_RED, Color.WHITE, 16);
+        JButton jButton = UIHelper.createButton("Save & Generate Bill", UIHelper.BRAND_RED, Color.WHITE, 16);
         jButton.setPreferredSize(new Dimension(240, 48));
         jButton.addActionListener(actionEvent -> this.saveStockIn());
 
@@ -182,7 +182,7 @@ extends JPanel {
         try {
             BigDecimal bigDecimal = new BigDecimal(string2);
             BigDecimal bigDecimal2 = new BigDecimal(string3);
-            BigDecimal bigDecimal3 = bigDecimal.multiply(bigDecimal2);
+            BigDecimal bigDecimal3 = bigDecimal2;
             this.lineTableModel.addRow(new Object[]{string, bigDecimal, bigDecimal3});
             this.recalcTotal();
             this.itemNameField.setText("");

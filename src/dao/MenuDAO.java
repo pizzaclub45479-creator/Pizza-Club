@@ -4,8 +4,11 @@
 package dao;
 
 import api.ApiClient;
+import api.OfflineStore;
 import api.SimpleJson;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -28,6 +31,59 @@ public class MenuDAO {
         }
     }
 
+    public List<MenuItem> getMenuItemsForMode(String mode) {
+        try {
+            return this.parseMenuList(ApiClient.get("/menu?mode=" + mode));
+        }
+        catch (Exception exception) {
+            throw new RuntimeException("Failed to fetch the " + mode + " menu: " + exception.getMessage(), exception);
+        }
+    }
+
+    public String getActiveMenuMode() {
+        try {
+            Map<String, Object> result = SimpleJson.parseObject(ApiClient.get("/menu/mode"));
+            String mode = SimpleJson.getString(result, "activeMenu", "regular");
+            if ("offers".equals(mode) && this.openingOffersExpired()) {
+                this.setActiveMenuMode("regular");
+                return "regular";
+            }
+            return mode;
+        }
+        catch (Exception exception) {
+            throw new RuntimeException("Failed to fetch the active menu: " + exception.getMessage(), exception);
+        }
+    }
+
+    public void setActiveMenuMode(String mode) {
+        if (!"regular".equals(mode) && !"offers".equals(mode)) {
+            throw new IllegalArgumentException("Menu must be regular or offers.");
+        }
+        if ("offers".equals(mode) && this.openingOffersExpired()) {
+            throw new IllegalStateException("The 15-day opening offers ended on Dec 31, 2026.");
+        }
+        try {
+            ApiClient.put("/menu/mode", "{\"mode\":\"" + mode + "\"}");
+        }
+        catch (Exception exception) {
+            throw new RuntimeException("Failed to switch menus: " + exception.getMessage(), exception);
+        }
+    }
+
+    private boolean openingOffersExpired() {
+        return LocalDate.now(ZoneId.of("Asia/Karachi")).isAfter(LocalDate.of(2026, 12, 31));
+    }
+
+    public void installPizzaClubMenus(String catalogPayload) {
+        try {
+            if (ApiClient.isOfflineMode()) OfflineStore.installPizzaClubMenus(catalogPayload);
+            else ApiClient.put("/menu/catalogs", catalogPayload);
+        }
+        catch (Exception exception) {
+            throw new RuntimeException("Failed to install the Pizza Club menus: " + exception.getMessage(), exception);
+        }
+    }
+
     public List<MenuItem> getAllMenuItems() {
         try {
             String string = ApiClient.get("/menu");
@@ -45,7 +101,7 @@ public class MenuDAO {
             return SimpleJson.getInt(result, "savedCount", 0);
         }
         catch (Exception exception) {
-            throw new RuntimeException("Failed to save BKR Flyer menu: " + exception.getMessage(), exception);
+            throw new RuntimeException("Failed to save the menu: " + exception.getMessage(), exception);
         }
     }
 
@@ -55,14 +111,14 @@ public class MenuDAO {
             return SimpleJson.getInt(result, "restoredCount", 0);
         }
         catch (Exception exception) {
-            throw new RuntimeException("Failed to restore BKR Flyer menu: " + exception.getMessage(), exception);
+            throw new RuntimeException("Failed to restore the saved menu: " + exception.getMessage(), exception);
         }
     }
 
     public int createMenuItem(String string, String string2, BigDecimal bigDecimal, String string3) {
         try {
             String string4 = string3 != null && !string3.isBlank() && !string3.equalsIgnoreCase("None") ? string3 : "";
-            String string5 = String.format("{\"name\":\"%s\",\"category\":\"%s\",\"price\":%s,\"size\":\"%s\",\"active\":true}", SimpleJson.escape(string), SimpleJson.escape(string2), bigDecimal != null ? bigDecimal.toPlainString() : "0", SimpleJson.escape(string4));
+            String string5 = String.format("{\"name\":\"%s\",\"category\":\"%s\",\"price\":%s,\"size\":\"%s\",\"active\":true,\"menuMode\":\"%s\"}", SimpleJson.escape(string), SimpleJson.escape(string2), bigDecimal != null ? bigDecimal.toPlainString() : "0", SimpleJson.escape(string4), this.getActiveMenuMode());
             String string6 = ApiClient.post("/menu", string5);
             Map<String, Object> map = SimpleJson.parseObject(string6);
             return SimpleJson.getInt(map, "menuItemId", -1);
@@ -76,9 +132,25 @@ public class MenuDAO {
         return this.createMenuItem(string, string2, bigDecimal, null);
     }
 
+    public void updateMenuItem(int menuItemId, String name, String category, BigDecimal price, String size) {
+        try {
+            String normalizedSize = size != null && !size.isBlank() && !size.equalsIgnoreCase("None") ? size : "";
+            String payload = "{\"menuItemId\":" + menuItemId
+                + ",\"name\":\"" + SimpleJson.escape(name) + "\""
+                + ",\"category\":\"" + SimpleJson.escape(category) + "\""
+                + ",\"price\":" + (price != null ? price.toPlainString() : "0")
+                + ",\"size\":\"" + SimpleJson.escape(normalizedSize) + "\""
+                + ",\"menuMode\":\"" + this.getActiveMenuMode() + "\"}";
+            ApiClient.put("/menu", payload);
+        }
+        catch (Exception exception) {
+            throw new RuntimeException("Failed to update menu item: " + exception.getMessage(), exception);
+        }
+    }
+
     public void setActive(int n, boolean bl) {
         try {
-            String string = "{\"active\":" + bl + "}";
+            String string = "{\"active\":" + bl + ",\"menuMode\":\"" + this.getActiveMenuMode() + "\"}";
             ApiClient.put("/menu/" + n + "/status", string);
         }
         catch (Exception exception) {
@@ -98,7 +170,7 @@ public class MenuDAO {
 
     public void deleteMenuItem(int n) {
         try {
-            ApiClient.delete("/menu/" + n);
+            ApiClient.delete("/menu/" + n + "?mode=" + this.getActiveMenuMode());
         }
         catch (Exception exception) {
             throw new RuntimeException("Failed to delete menu item: " + exception.getMessage(), exception);
@@ -134,7 +206,7 @@ public class MenuDAO {
         HashMap<String, List<MenuItem>> pizzaGroups = new HashMap<String, List<MenuItem>>();
         Set<String> seenItems = new HashSet<String>();
         for (MenuItem item : items) {
-            if ("pizza".equalsIgnoreCase(item.getCategory())) {
+            if (isPizzaCategory(item.getCategory())) {
                 String groupKey = this.menuKey(item.getCategory(), item.getName(), "");
                 pizzaGroups.computeIfAbsent(groupKey, key -> new ArrayList<MenuItem>()).add(item);
                 continue;
@@ -157,15 +229,36 @@ public class MenuDAO {
             if (uniquePizzaItems.size() > 4) {
                 uniquePizzaItems.subList(4, uniquePizzaItems.size()).clear();
             }
-            int sizeOffset = uniquePizzaItems.size() == 3 ? 1 : 0;
             String[] sizes = new String[]{"Small", "Medium", "Large", "XL"};
             for (int i = 0; i < uniquePizzaItems.size(); ++i) {
-                uniquePizzaItems.get(i).setSize(sizes[i + sizeOffset]);
+                MenuItem pizzaItem = uniquePizzaItems.get(i);
+                String size = pizzaItem.getSize();
+                if (size == null || size.isBlank() || size.equalsIgnoreCase("None")) {
+                    pizzaItem.setSize(sizes[i]);
+                }
                 uniqueItems.add(uniquePizzaItems.get(i));
             }
         }
-        Collections.sort(uniqueItems, Comparator.comparing(MenuItem::getName, String.CASE_INSENSITIVE_ORDER).thenComparing(MenuItem::getCategory, String.CASE_INSENSITIVE_ORDER).thenComparingInt(MenuItem::getMenuItemId));
+        Collections.sort(uniqueItems, Comparator.comparing(MenuItem::getName, String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(MenuItem::getCategory, String.CASE_INSENSITIVE_ORDER)
+            .thenComparingInt(item -> isPizzaCategory(item.getCategory()) ? this.pizzaSizeOrder(item.getSize()) : 0)
+            .thenComparingInt(MenuItem::getMenuItemId));
         return uniqueItems;
+    }
+
+    private boolean isPizzaCategory(String category) {
+        return "pizza".equalsIgnoreCase(category) || "pizza club special".equalsIgnoreCase(category);
+    }
+
+    private int pizzaSizeOrder(String size) {
+        if (size == null) return Integer.MAX_VALUE;
+        switch (size.trim().toLowerCase()) {
+            case "small": return 0;
+            case "medium": return 1;
+            case "large": return 2;
+            case "xl": return 3;
+            default: return Integer.MAX_VALUE;
+        }
     }
 
     private String menuKey(String category, String name, String size) {

@@ -20,6 +20,28 @@ CREATE TABLE IF NOT EXISTS menu_flyer_items (
   saved_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS menu_offer_items (
+  menu_item_id INTEGER PRIMARY KEY DEFAULT nextval('menu_items_menu_item_id_seq'),
+  name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT '',
+  price NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  size TEXT NOT NULL DEFAULT '',
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS menu_settings (
+  singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+  active_menu TEXT NOT NULL DEFAULT 'regular' CHECK (active_menu IN ('regular', 'offers'))
+);
+
+INSERT INTO menu_settings (singleton, active_menu)
+VALUES (TRUE, 'regular')
+ON CONFLICT (singleton) DO NOTHING;
+
+CREATE UNIQUE INDEX IF NOT EXISTS menu_offer_items_variant_unique_idx
+  ON menu_offer_items (LOWER(BTRIM(category)), LOWER(BTRIM(name)), LOWER(BTRIM(size)));
+
 CREATE TABLE IF NOT EXISTS inventory_items (
   item_id SERIAL PRIMARY KEY,
   item_name TEXT NOT NULL UNIQUE,
@@ -203,9 +225,9 @@ WITH pizza_sizes AS (
 )
 UPDATE menu_items AS menu
 SET size = CASE
-  WHEN pizza_sizes.size_count = 3 AND pizza_sizes.size_number = 1 THEN 'Medium'
-  WHEN pizza_sizes.size_count = 3 AND pizza_sizes.size_number = 2 THEN 'Large'
-  WHEN pizza_sizes.size_count = 3 AND pizza_sizes.size_number = 3 THEN 'XL'
+  WHEN pizza_sizes.size_count = 3 AND pizza_sizes.size_number = 1 THEN 'Small'
+  WHEN pizza_sizes.size_count = 3 AND pizza_sizes.size_number = 2 THEN 'Medium'
+  WHEN pizza_sizes.size_count = 3 AND pizza_sizes.size_number = 3 THEN 'Large'
   WHEN pizza_sizes.size_number = 1 THEN 'Small'
   WHEN pizza_sizes.size_number = 2 THEN 'Medium'
   WHEN pizza_sizes.size_number = 3 THEN 'Large'

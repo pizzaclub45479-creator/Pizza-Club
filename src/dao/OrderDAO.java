@@ -8,8 +8,10 @@ import api.SimpleJson;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import model.Order;
 import model.OrderItem;
@@ -27,10 +29,23 @@ public class OrderDAO {
     }
 
     public int saveOrder(Order order) {
+        return saveOrderInternal(order);
+    }
+
+    @Deprecated
+    public int saveOrder(Order order, boolean ignoredAllowDuplicate) {
+        return saveOrderInternal(order);
+    }
+
+    private int saveOrderInternal(Order order) {
         try {
+            if (order.getClientOrderId() == null || order.getClientOrderId().isBlank()) {
+                order.setClientOrderId(java.util.UUID.randomUUID().toString());
+            }
             Object object;
             StringBuilder stringBuilder = new StringBuilder();
             stringBuilder.append("{");
+            stringBuilder.append("\"clientOrderId\":\"").append(SimpleJson.escape(order.getClientOrderId())).append("\",");
             stringBuilder.append("\"orderNo\":\"").append(SimpleJson.escape(order.getOrderNo())).append("\",");
             stringBuilder.append("\"customerName\":\"").append(SimpleJson.escape(order.getCustomerName())).append("\",");
             stringBuilder.append("\"orderType\":\"").append(SimpleJson.escape(order.getOrderType())).append("\",");
@@ -200,4 +215,3 @@ public class OrderDAO {
         return order;
     }
 }
-

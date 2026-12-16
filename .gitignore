@@ -1,0 +1,28 @@
+# Java build output
+*.class
+*.log
+build/
+build-*/
+out/
+target/
+*.jar
+
+# Node dependencies and environment files
+node_modules/
+.env
+.env.*
+*.log
+
+# Expo and Android build output
+.expo/
+.expo-shared/
+dist/
+web-build/
+*.apk
+*.aab
+
+# IDE and operating system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

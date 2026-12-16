@@ -39,7 +39,7 @@ extends JPanel {
 
     public ViewInventoryPanel() {
         this.setLayout(new BorderLayout(12, 12));
-        this.setBackground(UIHelper.DARK_BG);
+        this.setBackground(UIHelper.PAGE_BG);
         this.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         this.add((Component)this.buildSearchBar(), "North");
         this.add((Component)this.buildTable(), "Center");
@@ -59,7 +59,7 @@ extends JPanel {
         UIHelper.styleTextField(this.searchField);
         this.searchField.setPreferredSize(new Dimension(200, 34));
 
-        JButton jButton = UIHelper.createButton("Search", UIHelper.BKR_RED, Color.WHITE, 14);
+        JButton jButton = UIHelper.createButton("Search", UIHelper.BRAND_RED, Color.WHITE, 14);
         jButton.setPreferredSize(new Dimension(100, 36));
         jButton.addActionListener(actionEvent -> this.loadItems(this.inventoryDAO.searchItems(this.searchField.getText().trim())));
 
@@ -67,21 +67,21 @@ extends JPanel {
         jButton2.setPreferredSize(new Dimension(110, 36));
         jButton2.addActionListener(actionEvent -> this.refresh());
 
-        JButton jButton3 = UIHelper.createButton("Show Low Stock", UIHelper.BKR_GOLD, Color.BLACK, 14);
+        JButton jButton3 = UIHelper.createButton("Show Low Stock", UIHelper.BRAND_GOLD, Color.BLACK, 14);
         jButton3.setPreferredSize(new Dimension(150, 36));
         jButton3.addActionListener(actionEvent -> this.loadItems(this.inventoryDAO.getLowStockItems()));
 
-        JButton jButton4 = UIHelper.createButton("Delete Selected", UIHelper.BKR_RED, Color.WHITE, 14);
+        JButton jButton4 = UIHelper.createButton("Delete Selected", UIHelper.BRAND_RED, Color.WHITE, 14);
         jButton4.setPreferredSize(new Dimension(150, 36));
         jButton4.addActionListener(actionEvent -> this.deleteSelected());
 
-        JButton jButton5 = UIHelper.createButton("Clear All", UIHelper.BKR_RED_DARK, Color.WHITE, 14);
+        JButton jButton5 = UIHelper.createButton("Clear All", UIHelper.BRAND_RED_DARK, Color.WHITE, 14);
         jButton5.setPreferredSize(new Dimension(110, 36));
         jButton5.addActionListener(actionEvent -> this.clearAll());
 
         JLabel jLabel = new JLabel("Search:");
         jLabel.setFont(font);
-        jLabel.setForeground(UIHelper.TEXT_WHITE);
+        jLabel.setForeground(UIHelper.TEXT_PRIMARY);
 
         jPanel.add(jLabel);
         jPanel.add(this.searchField);
@@ -119,7 +119,7 @@ extends JPanel {
     private JComponent buildStatusBar() {
         this.statusLabel = new JLabel(" ");
         this.statusLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
-        this.statusLabel.setForeground(UIHelper.TEXT_WHITE);
+        this.statusLabel.setForeground(UIHelper.TEXT_PRIMARY);
         this.statusLabel.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
         return this.statusLabel;
     }
@@ -195,11 +195,11 @@ extends JPanel {
                 boolean bl3 = ViewInventoryPanel.this.lowStockItemIds.contains((Integer)ViewInventoryPanel.this.tableModel.getValueAt(n, 0));
                 if (!bl) {
                     if (bl3) {
-                        component.setBackground(new Color(255, 205, 210));
-                        component.setForeground(new Color(183, 28, 28));
+                        component.setBackground(new Color(254, 242, 242));
+                        component.setForeground(UIHelper.BRAND_RED_DARK);
                     } else {
-                        component.setBackground(n % 2 == 0 ? Color.WHITE : new Color(248, 249, 250));
-                        component.setForeground(Color.BLACK);
+                        component.setBackground(n % 2 == 0 ? UIHelper.CARD_BG : UIHelper.PANEL_BG);
+                        component.setForeground(UIHelper.TEXT_PRIMARY);
                     }
                 }
             }

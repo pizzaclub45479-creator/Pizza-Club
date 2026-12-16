@@ -52,11 +52,11 @@ public class ItemPurchaseHistoryPanel extends JPanel {
             return false;
         }
     };
-    private int selectedItemId = -1;
+    private Integer selectedItemId;
 
     public ItemPurchaseHistoryPanel() {
         setLayout(new BorderLayout(12, 12));
-        setBackground(UIHelper.DARK_BG);
+        setBackground(UIHelper.PAGE_BG);
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         add(buildItemSidebar(), BorderLayout.WEST);
         add(buildHistoryPanel(), BorderLayout.CENTER);
@@ -72,7 +72,7 @@ public class ItemPurchaseHistoryPanel extends JPanel {
         ));
         sidebar.setPreferredSize(new Dimension(215, 0));
 
-        JButton addItemButton = UIHelper.createButton("+ Add Item", UIHelper.BKR_RED, Color.WHITE, 14);
+        JButton addItemButton = UIHelper.createButton("+ Add Item", UIHelper.BRAND_RED, Color.WHITE, 14);
         addItemButton.addActionListener(event -> addItem());
         sidebar.add(addItemButton, BorderLayout.NORTH);
 
@@ -86,12 +86,12 @@ public class ItemPurchaseHistoryPanel extends JPanel {
 
     private JComponent buildHistoryPanel() {
         JPanel history = new JPanel(new BorderLayout(10, 10));
-        history.setBackground(UIHelper.DARK_BG);
+        history.setBackground(UIHelper.PAGE_BG);
 
         JPanel header = new JPanel(new BorderLayout(8, 8));
-        header.setBackground(UIHelper.DARK_BG);
+        header.setBackground(UIHelper.PAGE_BG);
         selectedItemLabel.setFont(new Font("Segoe UI", Font.BOLD, 20));
-        selectedItemLabel.setForeground(UIHelper.BKR_GOLD_BRIGHT);
+        selectedItemLabel.setForeground(UIHelper.BRAND_AMBER);
         header.add(selectedItemLabel, BorderLayout.NORTH);
         header.add(buildFilterBar(), BorderLayout.CENTER);
         header.add(buildPurchaseForm(), BorderLayout.SOUTH);
@@ -108,9 +108,9 @@ public class ItemPurchaseHistoryPanel extends JPanel {
         history.add(tablePanel, BorderLayout.CENTER);
 
         JPanel footer = new JPanel(new BorderLayout(8, 4));
-        footer.setBackground(UIHelper.DARK_BG);
+        footer.setBackground(UIHelper.PAGE_BG);
         totalLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
-        totalLabel.setForeground(UIHelper.BKR_GOLD_BRIGHT);
+        totalLabel.setForeground(UIHelper.BRAND_AMBER);
         statusLabel.setForeground(UIHelper.TEXT_MUTED);
         footer.add(totalLabel, BorderLayout.WEST);
         footer.add(statusLabel, BorderLayout.SOUTH);
@@ -129,7 +129,7 @@ public class ItemPurchaseHistoryPanel extends JPanel {
         filters.add(label("To"));
         filters.add(toField);
 
-        JButton applyButton = UIHelper.createButton("Apply Filter", UIHelper.BKR_RED, Color.WHITE, 13);
+        JButton applyButton = UIHelper.createButton("Apply Filter", UIHelper.BRAND_RED, Color.WHITE, 13);
         applyButton.addActionListener(event -> loadSelectedHistory());
         filters.add(applyButton);
         JButton clearButton = UIHelper.createButton("Show All", new Color(60, 60, 80), Color.WHITE, 13);
@@ -139,7 +139,7 @@ public class ItemPurchaseHistoryPanel extends JPanel {
             loadSelectedHistory();
         });
         filters.add(clearButton);
-        deleteItemButton = UIHelper.createButton("Delete Item", UIHelper.BKR_RED_DARK, Color.WHITE, 13);
+        deleteItemButton = UIHelper.createButton("Delete Item", UIHelper.BRAND_RED_DARK, Color.WHITE, 13);
         deleteItemButton.setEnabled(false);
         deleteItemButton.addActionListener(event -> deleteSelectedItem());
         filters.add(deleteItemButton);
@@ -160,7 +160,7 @@ public class ItemPurchaseHistoryPanel extends JPanel {
         form.add(unitCombo);
         form.add(label("Full price (Rs.)"));
         form.add(totalPaidField);
-        unitPricePreview.setForeground(UIHelper.BKR_GOLD_BRIGHT);
+        unitPricePreview.setForeground(UIHelper.BRAND_AMBER);
         form.add(unitPricePreview);
 
         DocumentListener listener = new DocumentListener() {
@@ -172,7 +172,7 @@ public class ItemPurchaseHistoryPanel extends JPanel {
         totalPaidField.getDocument().addDocumentListener(listener);
         unitCombo.addActionListener(event -> updateUnitPricePreview());
 
-        JButton addPurchaseButton = UIHelper.createButton("Save Purchase", UIHelper.BKR_RED, Color.WHITE, 13);
+        JButton addPurchaseButton = UIHelper.createButton("Save Purchase", UIHelper.BRAND_RED, Color.WHITE, 13);
         addPurchaseButton.addActionListener(event -> addPurchase());
         form.add(addPurchaseButton);
         return form;
@@ -180,7 +180,7 @@ public class ItemPurchaseHistoryPanel extends JPanel {
 
     private JLabel label(String text) {
         JLabel label = new JLabel(text);
-        label.setForeground(UIHelper.TEXT_WHITE);
+        label.setForeground(UIHelper.TEXT_PRIMARY);
         return label;
     }
 
@@ -190,26 +190,26 @@ public class ItemPurchaseHistoryPanel extends JPanel {
     }
 
     public void refresh() {
-        int previousSelection = selectedItemId;
+        Integer previousSelection = selectedItemId;
         try {
             List<PurchaseHistoryItem> items = purchaseHistoryDAO.getItems();
             itemList.removeAll();
-            selectedItemId = -1;
+            selectedItemId = null;
             for (PurchaseHistoryItem item : items) {
-                boolean selected = item.getItemId() == previousSelection;
-                Color background = selected ? UIHelper.BKR_RED_DARK : UIHelper.CARD_BG;
-                Color foreground = selected ? Color.WHITE : UIHelper.TEXT_WHITE;
+                boolean selected = previousSelection != null && item.getItemId() == previousSelection;
+                Color background = selected ? UIHelper.BRAND_RED_DARK : UIHelper.CARD_BG;
+                Color foreground = selected ? Color.WHITE : UIHelper.TEXT_PRIMARY;
                 JButton itemButton = UIHelper.createButton(item.getItemName(), background, foreground, 13);
                 itemButton.setAlignmentX(LEFT_ALIGNMENT);
                 itemButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
                 itemButton.addActionListener(event -> selectItem(item));
                 itemList.add(itemButton);
-                if (item.getItemId() == previousSelection) selectedItemId = previousSelection;
+                if (previousSelection != null && item.getItemId() == previousSelection) selectedItemId = previousSelection;
             }
             itemList.revalidate();
             itemList.repaint();
-            if (deleteItemButton != null) deleteItemButton.setEnabled(selectedItemId > 0);
-            if (selectedItemId > 0) {
+            if (deleteItemButton != null) deleteItemButton.setEnabled(selectedItemId != null);
+            if (selectedItemId != null) {
                 for (PurchaseHistoryItem item : items) {
                     if (item.getItemId() == selectedItemId) {
                         selectedItemLabel.setText(item.getItemName());
@@ -224,7 +224,7 @@ public class ItemPurchaseHistoryPanel extends JPanel {
                 totalLabel.setText("TOTAL PURCHASED · Rs 0");
             }
             statusLabel.setText(" ");
-            if (selectedItemId > 0) loadSelectedHistory();
+            if (selectedItemId != null) loadSelectedHistory();
         } catch (RuntimeException exception) {
             showError(exception);
         }
@@ -258,7 +258,7 @@ public class ItemPurchaseHistoryPanel extends JPanel {
     }
 
     private void deleteSelectedItem() {
-        if (selectedItemId < 0) return;
+        if (selectedItemId == null) return;
         int result = JOptionPane.showConfirmDialog(
             this,
             "Delete \"" + selectedItemLabel.getText() + "\" and all of its purchase history?",
@@ -269,7 +269,7 @@ public class ItemPurchaseHistoryPanel extends JPanel {
         if (result != JOptionPane.YES_OPTION) return;
         try {
             purchaseHistoryDAO.deleteItem(selectedItemId);
-            selectedItemId = -1;
+            selectedItemId = null;
             tableModel.setRowCount(0);
             totalLabel.setText("TOTAL PURCHASED · Rs 0");
             statusLabel.setText(" ");
@@ -290,9 +290,9 @@ public class ItemPurchaseHistoryPanel extends JPanel {
         }
         itemList.removeAll();
         for (PurchaseHistoryItem item : items) {
-            boolean selected = item.getItemId() == selectedItemId;
-            Color background = selected ? UIHelper.BKR_RED_DARK : UIHelper.CARD_BG;
-            Color foreground = selected ? Color.WHITE : UIHelper.TEXT_WHITE;
+            boolean selected = selectedItemId != null && item.getItemId() == selectedItemId;
+            Color background = selected ? UIHelper.BRAND_RED_DARK : UIHelper.CARD_BG;
+            Color foreground = selected ? Color.WHITE : UIHelper.TEXT_PRIMARY;
             JButton itemButton = UIHelper.createButton(item.getItemName(), background, foreground, 13);
             itemButton.setAlignmentX(LEFT_ALIGNMENT);
             itemButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
@@ -304,7 +304,7 @@ public class ItemPurchaseHistoryPanel extends JPanel {
     }
 
     private void loadSelectedHistory() {
-        if (selectedItemId < 0) return;
+        if (selectedItemId == null) return;
         try {
             LocalDate from = parseOptionalDate(fromField.getText(), "From");
             LocalDate to = parseOptionalDate(toField.getText(), "To");
@@ -341,7 +341,7 @@ public class ItemPurchaseHistoryPanel extends JPanel {
     }
 
     private void addPurchase() {
-        if (selectedItemId < 0) {
+        if (selectedItemId == null) {
             JOptionPane.showMessageDialog(this, "Add or select an item first.", "No Item Selected", JOptionPane.WARNING_MESSAGE);
             return;
         }
@@ -383,7 +383,7 @@ public class ItemPurchaseHistoryPanel extends JPanel {
     }
 
     private void showError(Exception exception) {
-        statusLabel.setForeground(new Color(255, 154, 134));
+        statusLabel.setForeground(UIHelper.BRAND_RED_DARK);
         statusLabel.setText("Error: " + exception.getMessage());
     }
 }

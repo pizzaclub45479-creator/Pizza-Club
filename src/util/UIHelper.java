@@ -24,6 +24,7 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
@@ -39,18 +40,18 @@ import javax.swing.table.JTableHeader;
 
 public class UIHelper {
 
-    // BKR Theme Colors matching the flyer menu
-    public static final Color DARK_BG = new Color(244, 239, 231);
-    public static final Color PANEL_BG = new Color(255, 252, 247);
-    public static final Color CARD_BG = new Color(255, 248, 236);
-    public static final Color BKR_RED = new Color(157, 38, 32);
-    public static final Color BKR_RED_DARK = new Color(102, 25, 22);
-    public static final Color BKR_RED_HOVER = new Color(190, 53, 43);
-    public static final Color BKR_GOLD = new Color(190, 132, 26);
-    public static final Color BKR_GOLD_BRIGHT = new Color(166, 108, 13);
-    public static final Color TEXT_WHITE = new Color(45, 36, 31);
-    public static final Color TEXT_MUTED = new Color(116, 101, 88);
-    public static final Color BORDER_DARK = new Color(218, 205, 190);
+    // Light neutral surfaces keep Pizza Club red and amber accents readable.
+    public static final Color PAGE_BG = new Color(243, 245, 248);
+    public static final Color PANEL_BG = new Color(249, 250, 252);
+    public static final Color CARD_BG = Color.WHITE;
+    public static final Color BRAND_RED = new Color(176, 30, 43);
+    public static final Color BRAND_RED_DARK = new Color(132, 25, 36);
+    public static final Color BRAND_RED_HOVER = new Color(194, 44, 55);
+    public static final Color BRAND_GOLD = new Color(247, 190, 62);
+    public static final Color BRAND_AMBER = new Color(130, 67, 0);
+    public static final Color TEXT_PRIMARY = new Color(31, 41, 55);
+    public static final Color TEXT_MUTED = new Color(75, 85, 99);
+    public static final Color BORDER_DARK = new Color(203, 213, 225);
 
     public static final Font FONT_BASE = new Font("Segoe UI", Font.PLAIN, 14);
     public static final Font FONT_BOLD = new Font("Segoe UI", Font.BOLD, 14);
@@ -79,9 +80,7 @@ public class UIHelper {
                 } else if (b.getModel().isRollover()) {
                     base = base.brighter();
                 }
-                if (!b.isEnabled()) {
-                    base = new Color(base.getRed(), base.getGreen(), base.getBlue(), 110);
-                }
+                if (!b.isEnabled()) base = new Color(226, 230, 235);
 
                 int w = b.getWidth();
                 int h = b.getHeight();
@@ -92,7 +91,7 @@ public class UIHelper {
                 g2.fillRoundRect(2, 3, w - 4, h - 3, arc, arc);
 
                 // Gradient body (lighter at top, brand color at bottom)
-                g2.setPaint(new GradientPaint(0, 0, base.brighter(), 0, h, base));
+                g2.setPaint(new GradientPaint(0, 0, base, 0, h, base.darker()));
                 g2.fillRoundRect(1, 1, w - 3, h - 4, arc, arc);
 
                 // Outline
@@ -100,7 +99,7 @@ public class UIHelper {
                 g2.drawRoundRect(1, 1, w - 3, h - 4, arc, arc);
 
                 // Centered label
-                g2.setColor(b.getForeground());
+                g2.setColor(b.isEnabled() ? b.getForeground() : TEXT_MUTED);
                 g2.setFont(b.getFont());
                 FontMetrics fm = g2.getFontMetrics();
                 int x = (w - fm.stringWidth(b.getText())) / 2;
@@ -120,20 +119,20 @@ public class UIHelper {
                 TitledBorder.LEFT,
                 TitledBorder.TOP,
                 new Font("Segoe UI", Font.BOLD, 14),
-                BKR_GOLD
+                BRAND_AMBER
             ),
             BorderFactory.createEmptyBorder(6, 6, 6, 6)
         );
     }
 
     public static void styleTable(JTable table) {
-        table.setBackground(Color.WHITE);
-        table.setForeground(TEXT_WHITE);
+        table.setBackground(CARD_BG);
+        table.setForeground(TEXT_PRIMARY);
         table.setGridColor(BORDER_DARK);
         table.setShowVerticalLines(false);
         table.setIntercellSpacing(new Dimension(0, 1));
-        table.setSelectionBackground(new Color(245, 225, 204));
-        table.setSelectionForeground(new Color(70, 45, 32));
+        table.setSelectionBackground(BRAND_RED_DARK);
+        table.setSelectionForeground(Color.WHITE);
         table.setFont(FONT_BASE);
         table.setRowHeight(32);
         table.setFillsViewportHeight(true);
@@ -144,11 +143,11 @@ public class UIHelper {
             public Component getTableCellRendererComponent(JTable t, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
                 Component c = super.getTableCellRendererComponent(t, value, isSelected, hasFocus, row, column);
                 if (isSelected) {
-                    c.setBackground(new Color(245, 225, 204));
-                    c.setForeground(new Color(70, 45, 32));
+                    c.setBackground(BRAND_RED_DARK);
+                    c.setForeground(Color.WHITE);
                 } else {
-                    c.setBackground(row % 2 == 0 ? Color.WHITE : new Color(250, 244, 234));
-                    c.setForeground(TEXT_WHITE);
+                    c.setBackground(row % 2 == 0 ? CARD_BG : PANEL_BG);
+                    c.setForeground(TEXT_PRIMARY);
                 }
                 setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
                 return c;
@@ -157,7 +156,7 @@ public class UIHelper {
         table.setDefaultRenderer(Object.class, zebra);
 
         JTableHeader header = table.getTableHeader();
-        header.setBackground(BKR_RED);
+        header.setBackground(BRAND_RED);
         header.setForeground(Color.WHITE);
         header.setFont(new Font("Segoe UI", Font.BOLD, 14));
         header.setDefaultRenderer(new DefaultTableCellRenderer() {
@@ -165,7 +164,7 @@ public class UIHelper {
             public Component getTableCellRendererComponent(JTable t, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
                 JLabel label = (JLabel) super.getTableCellRendererComponent(t, value, false, false, row, column);
                 label.setOpaque(true);
-                label.setBackground(BKR_RED);
+                label.setBackground(BRAND_RED);
                 label.setForeground(Color.WHITE);
                 label.setFont(new Font("Segoe UI", Font.BOLD, 14));
                 label.setHorizontalAlignment(SwingConstants.CENTER);
@@ -173,22 +172,22 @@ public class UIHelper {
                 return label;
             }
         });
-        header.setBorder(BorderFactory.createMatteBorder(0, 0, 2, 0, BKR_GOLD));
+        header.setBorder(BorderFactory.createMatteBorder(0, 0, 2, 0, BRAND_GOLD));
         header.setPreferredSize(new Dimension(0, 36));
         header.setReorderingAllowed(false);
     }
 
     public static void styleTextField(final JTextField field) {
         field.setBackground(CARD_BG);
-        field.setForeground(TEXT_WHITE);
-        field.setCaretColor(BKR_GOLD);
+        field.setForeground(TEXT_PRIMARY);
+        field.setCaretColor(BRAND_RED);
         field.setFont(FONT_BASE);
         final Border normalBorder = BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(BORDER_DARK, 1),
             BorderFactory.createEmptyBorder(5, 10, 5, 10)
         );
         final Border focusBorder = BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(BKR_GOLD, 2),
+            BorderFactory.createLineBorder(BRAND_RED, 2),
             BorderFactory.createEmptyBorder(4, 9, 4, 9)
         );
         field.setBorder(normalBorder);
@@ -223,11 +222,23 @@ public class UIHelper {
     public static void styleComboBox(JComboBox<?> combo) {
         combo.setFont(FONT_BASE);
         combo.setBackground(CARD_BG);
-        combo.setForeground(TEXT_WHITE);
+        combo.setForeground(TEXT_PRIMARY);
         combo.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(BORDER_DARK, 1),
             BorderFactory.createEmptyBorder(2, 6, 2, 6)
         ));
+        combo.setRenderer(new javax.swing.DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                    boolean selected, boolean cellHasFocus) {
+                JLabel label = (JLabel) super.getListCellRendererComponent(
+                    list, value, index, selected, cellHasFocus);
+                label.setBackground(selected ? BRAND_RED : CARD_BG);
+                label.setForeground(selected ? Color.WHITE : TEXT_PRIMARY);
+                label.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+                return label;
+            }
+        });
         combo.setCursor(new Cursor(Cursor.HAND_CURSOR));
     }
 
@@ -247,8 +258,8 @@ public class UIHelper {
     private static class ModernScrollBarUI extends BasicScrollBarUI {
         @Override
         protected void configureScrollBarColors() {
-            this.thumbColor = new Color(198, 178, 152);
-            this.trackColor = new Color(244, 239, 231);
+            this.thumbColor = new Color(148, 157, 170);
+            this.trackColor = PAGE_BG;
         }
 
         @Override

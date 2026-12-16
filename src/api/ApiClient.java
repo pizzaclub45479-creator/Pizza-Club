@@ -65,7 +65,7 @@ public class ApiClient {
             properties.setProperty("server.port", String.valueOf(serverPort));
         }
         try (FileOutputStream fileOutputStream = new FileOutputStream(CONFIG_FILE);){
-            properties.store(fileOutputStream, "BKR Fast Food Client Configuration");
+            properties.store(fileOutputStream, "Pizza Club Client Configuration");
         }
         catch (Exception exception) {
             System.err.println("Could not save config.properties: " + exception.getMessage());
@@ -175,7 +175,7 @@ public class ApiClient {
         properties.putIfAbsent("server.port", String.valueOf(serverPort));
         properties.setProperty("offline.mode", Boolean.toString(offline));
         try (FileOutputStream output = new FileOutputStream(file)) {
-            properties.store(output, "BKR Fast Food Client Configuration");
+            properties.store(output, "Pizza Club Client Configuration");
         }
         offlineMode = offline;
     }

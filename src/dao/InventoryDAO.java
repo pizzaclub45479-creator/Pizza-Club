@@ -28,7 +28,7 @@ public class InventoryDAO {
     public List<InventoryItem> searchItems(String string) {
         try {
             String string2 = URLEncoder.encode(string, StandardCharsets.UTF_8);
-            String string3 = ApiClient.get("/inventory/search?q=" + string2);
+            String string3 = ApiClient.get("/inventory?search=" + string2);
             return this.parseItemList(string3);
         }
         catch (Exception exception) {

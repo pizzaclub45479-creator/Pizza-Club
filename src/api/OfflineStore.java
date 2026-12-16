@@ -35,6 +35,14 @@ public final class OfflineStore {
         Path base = localAppData == null || localAppData.isBlank()
             ? Path.of(System.getProperty("user.home"), ".local", "share")
             : Path.of(localAppData);
+        return base.resolve("Pizza Club").resolve("offline-store.json");
+    }
+
+    private static Path resolveLegacyStorePath() {
+        String localAppData = System.getenv("LOCALAPPDATA");
+        Path base = localAppData == null || localAppData.isBlank()
+            ? Path.of(System.getProperty("user.home"), ".local", "share")
+            : Path.of(localAppData);
         return base.resolve("BKR Fast Food").resolve("offline-store.json");
     }
 
@@ -55,7 +63,12 @@ public final class OfflineStore {
     public static int getServerId(String collection, String localIdKey, int localId) {
         synchronized (LOCK) {
             try {
-                Map<String, Object> row = findById(readState(), collection, localIdKey, String.valueOf(localId));
+                Map<String, Object> state = readState();
+                Map<String, Object> row = findById(state, collection, localIdKey, String.valueOf(localId));
+                if (row == null && "menu".equals(collection)) {
+                    row = findById(state, "regularMenu", localIdKey, String.valueOf(localId));
+                    if (row == null) row = findById(state, "offerMenu", localIdKey, String.valueOf(localId));
+                }
                 return row == null ? 0 : integer(row.get("server" + Character.toUpperCase(localIdKey.charAt(0))
                     + localIdKey.substring(1)), 0);
             } catch (IOException exception) {
@@ -79,7 +92,8 @@ public final class OfflineStore {
         synchronized (LOCK) {
             Map<String, Object> previous = readState();
             if (Boolean.TRUE.equals(previous.get("bootstrapped"))
-                    && !list(previous, "pending").isEmpty()) {
+                    && maps(previous, "pending").stream()
+                        .anyMatch(record -> "pending".equals(string(record.get("status"))))) {
                 throw new IllegalStateException("Sync pending offline changes before refreshing the offline data.");
             }
             Map<String, Object> next = emptyState();
@@ -91,7 +105,46 @@ public final class OfflineStore {
             }
             Object flyerMenu = snapshot.get("flyerMenu");
             next.put("flyerMenu", flyerMenu instanceof List ? flyerMenu : new ArrayList<>());
+            String activeMenu = "offers".equals(string(snapshot.get("activeMenu"))) ? "offers" : "regular";
+            Object regularMenu = snapshot.get("regularMenu");
+            Object offerMenu = snapshot.get("offerMenu");
+            List<Object> regularItems = regularMenu instanceof List
+                ? new ArrayList<>((List<?>) regularMenu)
+                : ("regular".equals(activeMenu) ? copyRows(list(next, "menu")) : new ArrayList<>());
+            List<Object> offerItems = offerMenu instanceof List
+                ? new ArrayList<>((List<?>) offerMenu)
+                : ("offers".equals(activeMenu) ? copyRows(list(next, "menu")) : new ArrayList<>());
+            next.put("regularMenu", regularItems);
+            next.put("offerMenu", offerItems);
+            next.put("activeMenu", activeMenu);
+            next.put("menu", copyRows("offers".equals(activeMenu) ? offerItems : regularItems));
             writeState(next);
+        }
+    }
+
+    public static void installPizzaClubMenus(String catalogPayload) {
+        Map<String, Object> catalogs = SimpleJson.parseObject(catalogPayload);
+        synchronized (LOCK) {
+            try {
+                Map<String, Object> state = readState();
+                if (maps(state, "pending").stream()
+                        .anyMatch(record -> "pending".equals(string(record.get("status"))))) {
+                    throw new IllegalStateException("Sync pending offline changes before replacing the menus.");
+                }
+
+                List<Object> regularItems = localMenuRows(catalogs.get("regular"), state, "regular");
+                List<Object> offerItems = localMenuRows(catalogs.get("offers"), state, "offers");
+                state.put("bootstrapped", Boolean.TRUE);
+                state.put("bootstrappedAt", LocalDate.now(ZoneId.of("Asia/Karachi")).toString());
+                state.put("regularMenu", regularItems);
+                state.put("offerMenu", offerItems);
+                state.put("activeMenu", "regular");
+                state.put("menu", copyRows(regularItems));
+                writeState(state);
+            } catch (IOException exception) {
+                throw new IllegalStateException("Could not save the offline Pizza Club menus: "
+                    + exception.getMessage(), exception);
+            }
         }
     }
 
@@ -157,6 +210,9 @@ public final class OfflineStore {
     private static String route(String method, String path, Map<String, String> query,
             Map<String, Object> payload, Map<String, Object> state) throws IOException {
         if ("GET".equals(method)) {
+            if ("/menu/mode".equals(path)) {
+                return json(Map.of("activeMenu", string(state.getOrDefault("activeMenu", "regular"))));
+            }
             if ("/menu".equals(path) || "/menu/active".equals(path)) {
                 List<Object> rows = new ArrayList<>();
                 for (Object value : list(state, "menu")) {
@@ -209,7 +265,7 @@ public final class OfflineStore {
                 return bill == null ? "null" : json(bill);
             }
             if (path.equals("/purchase-history/items")) return json(list(state, "purchaseItems"));
-            if (path.matches("/purchase-history/items/\\d+/records")) {
+            if (path.matches("/purchase-history/items/-?\\d+/records")) {
                 int id = integer(path.split("/")[3], 0);
                 return json(purchaseHistory(state, id, query));
             }
@@ -230,7 +286,7 @@ public final class OfflineStore {
             if ("/inventory/adjust".equals(path)) return adjustInventory(state, payload);
             if ("/stock-in".equals(path)) return createStockIn(state, payload);
             if ("/purchase-history/items".equals(path)) return createPurchaseItem(state, payload);
-            if (path.matches("/purchase-history/items/\\d+/records")) return createPurchaseRecord(state, path, payload);
+            if (path.matches("/purchase-history/items/-?\\d+/records")) return createPurchaseRecord(state, path, payload);
             if ("/closing-reports".equals(path)) return saveClosingReport(state, payload);
             if ("/menu".equals(path)) return saveMenuItem(state, payload);
             if ("/menu/flyer".equals(path)) {
@@ -243,11 +299,27 @@ public final class OfflineStore {
             }
         }
         if ("PUT".equals(method)) {
+            if ("/menu/mode".equals(path)) {
+                String mode = string(payload.get("mode"));
+                if (!"regular".equals(mode) && !"offers".equals(mode)) {
+                    throw new IllegalArgumentException("Menu must be regular or offers.");
+                }
+                String current = string(state.getOrDefault("activeMenu", "regular"));
+                if (!current.equals(mode)) {
+                    saveCurrentMenu(state);
+                    List<Object> selected = list(state, "offers".equals(mode) ? "offerMenu" : "regularMenu");
+                    if (selected.isEmpty()) throw new IllegalStateException("The selected menu is not available offline.");
+                    state.put("activeMenu", mode);
+                    state.put("menu", copyRows(selected));
+                    enqueue(state, "menu-mode", UUID.randomUUID().toString(), Map.of("mode", mode));
+                }
+                return json(Map.of("activeMenu", mode));
+            }
             if ("/menu".equals(path)) return updateMenuItem(state, payload);
             if (path.matches("/menu/-?\\d+/status")) return setMenuStatus(state, path, payload);
             if ("/menu/flyer/restore".equals(path)) {
                 List<Object> saved = list(state, "flyerMenu");
-                if (saved.isEmpty()) throw new IllegalStateException("No BKR Flyer menu has been saved yet.");
+                if (saved.isEmpty()) throw new IllegalStateException("No saved menu is available to restore.");
                 List<Object> restored = new ArrayList<>();
                 for (Object value : saved) {
                     if (!(value instanceof Map)) continue;
@@ -264,25 +336,52 @@ public final class OfflineStore {
         }
         if ("DELETE".equals(method)) {
             if (path.matches("/inventory/-?\\d+")) return deleteById(state, "inventory", "itemId", path, "inventory-delete");
-            if (path.matches("/menu/-?\\d+")) return deleteById(state, "menu", "menuItemId", path, "menu-delete");
+            if (path.matches("/menu/-?\\d+")) {
+                Map<String, Object> deleted = findById(state, "menu", "menuItemId",
+                    path.substring(path.lastIndexOf('/') + 1));
+                if (deleted != null) {
+                    deleted.put("menuMode", query.getOrDefault("mode", string(state.getOrDefault("activeMenu", "regular"))));
+                }
+                String result = deleteById(state, "menu", "menuItemId", path, "menu-delete");
+                saveCurrentMenu(state);
+                return result;
+            }
             if ("/inventory".equals(path) || "/menu".equals(path)) {
                 String target = "/inventory".equals(path) ? "inventory" : "menu";
                 state.put(target, new ArrayList<>());
                 String clientId = UUID.randomUUID().toString();
-                enqueue(state, target + "-clear", clientId, Map.of("target", target));
+                if ("menu".equals(target)) {
+                    saveCurrentMenu(state);
+                    enqueue(state, "menu-clear", clientId, Map.of(
+                        "target", target, "menuMode", string(state.getOrDefault("activeMenu", "regular"))));
+                } else {
+                    enqueue(state, target + "-clear", clientId, Map.of("target", target));
+                }
                 return "";
             }
-            if (path.matches("/purchase-history/items/-?\\d+")) return deleteById(state, "purchaseItems", "itemId", path, "purchase-item-delete");
+            if (path.matches("/purchase-history/items/-?\\d+")) return deletePurchaseItem(state, path);
         }
         throw new UnsupportedOperationException("This action is not available in offline mode: " + method + " " + path);
     }
 
     private static String createOrder(Map<String, Object> state, Map<String, Object> payload) {
-        String clientId = UUID.randomUUID().toString();
+        Object rawClientOrderId = payload.get("clientOrderId");
+        String clientId = rawClientOrderId instanceof String && !((String) rawClientOrderId).isBlank()
+            ? ((String) rawClientOrderId).trim() : UUID.randomUUID().toString();
+        for (Object value : list(state, "orders")) {
+            if (!(value instanceof Map)) continue;
+            Map<String, Object> existing = stringMap(value);
+            if (!clientId.equals(string(existing.get("clientOrderId")))) continue;
+            return json(Map.of("orderId", integer(existing.get("orderId"), 0),
+                "orderNo", string(existing.get("orderNo")),
+                "orderDate", string(existing.get("orderDate")),
+                "orderTime", string(existing.get("orderTime"))));
+        }
         int localId = nextLocalId(state, "nextOrderId");
         LocalDate date = LocalDate.now(ZoneId.of("Asia/Karachi"));
         LocalTime time = LocalTime.now(ZoneId.of("Asia/Karachi")).withNano(0);
         Map<String, Object> order = new LinkedHashMap<>(payload);
+        order.put("clientOrderId", clientId);
         order.put("orderId", localId);
         order.put("orderNo", "OFF-" + String.format("%05d", Math.abs(localId)));
         order.put("orderDate", date.toString());
@@ -456,9 +555,11 @@ public final class OfflineStore {
         }
         if (item == null) return json(Map.of("menuItemId", 0));
         item.putIfAbsent("size", "");
+        item.putIfAbsent("menuMode", string(state.getOrDefault("activeMenu", "regular")));
         item.put("syncStatus", "pending");
         item.putIfAbsent("clientId", UUID.randomUUID().toString());
         enqueue(state, "menu", string(item.get("clientId")), item);
+        saveCurrentMenu(state);
         return json(Map.of("menuItemId", item.get("menuItemId")));
     }
 
@@ -466,10 +567,12 @@ public final class OfflineStore {
         Map<String, Object> item = findById(state, "menu", "menuItemId", string(payload.get("menuItemId")));
         if (item == null) return "{}";
         item.putAll(payload);
+        item.putIfAbsent("menuMode", string(state.getOrDefault("activeMenu", "regular")));
         item.put("syncStatus", "pending");
         String clientId = string(item.getOrDefault("clientId", UUID.randomUUID().toString()));
         item.put("clientId", clientId);
         enqueue(state, "menu", clientId, item);
+        saveCurrentMenu(state);
         return "{}";
     }
 
@@ -478,9 +581,11 @@ public final class OfflineStore {
         Map<String, Object> item = findById(state, "menu", "menuItemId", id);
         if (item != null) {
             item.putAll(payload);
+            item.putIfAbsent("menuMode", string(state.getOrDefault("activeMenu", "regular")));
             item.put("syncStatus", "pending");
             item.putIfAbsent("clientId", UUID.randomUUID().toString());
             enqueue(state, "menu", string(item.get("clientId")), item);
+            saveCurrentMenu(state);
         }
         return "{}";
     }
@@ -557,6 +662,21 @@ public final class OfflineStore {
             }
         }
         return "";
+    }
+
+    private static String deletePurchaseItem(Map<String, Object> state, String path) {
+        String id = path.substring(path.lastIndexOf('/') + 1);
+        if (findById(state, "purchaseItems", "itemId", id) == null) return "";
+        list(state, "purchaseRecords").removeIf(value -> value instanceof Map
+            && id.equals(string(((Map<?, ?>) value).get("itemId"))));
+        list(state, "pending").removeIf(value -> {
+            if (!(value instanceof Map)) return false;
+            Map<String, Object> pending = stringMap(value);
+            if (!"purchase-record".equals(string(pending.get("type")))) return false;
+            Map<String, Object> data = stringMap(pending.get("data"));
+            return id.equals(string(data.get("itemId")));
+        });
+        return deleteById(state, "purchaseItems", "itemId", path, "purchase-item-delete");
     }
 
     private static List<Map<String, Object>> filteredOrders(Map<String, Object> state, Map<String, String> query) {
@@ -711,7 +831,7 @@ public final class OfflineStore {
 
     private static void updateCollectionStatus(Map<String, Object> state, String clientId,
             String status, Map<String, Object> response) {
-        for (String collection : Arrays.asList("orders", "stockIns", "adjustments", "purchaseItems", "purchaseRecords", "closingReports", "menu", "inventory")) {
+        for (String collection : Arrays.asList("orders", "stockIns", "adjustments", "purchaseItems", "purchaseRecords", "closingReports", "menu", "regularMenu", "offerMenu", "inventory")) {
             for (Map<String, Object> row : maps(state, collection)) {
                 if (!clientId.equals(string(row.get("clientId")))) continue;
                 row.put("syncStatus", status);
@@ -735,7 +855,8 @@ public final class OfflineStore {
                 if (string(local.get("name")).equalsIgnoreCase(string(remote.get("name")))
                         && string(local.get("category")).equalsIgnoreCase(string(remote.get("category")))
                         && string(local.get("size")).equalsIgnoreCase(string(remote.get("size")))) {
-                    Map<String, Object> stored = findById(state, "menu", "menuItemId",
+                    String catalog = "offers".equals(string(recordData.get("menuMode"))) ? "offerMenu" : "regularMenu";
+                    Map<String, Object> stored = findById(state, catalog, "menuItemId",
                         string(local.get("menuItemId")));
                     if (stored != null) {
                         stored.put("serverMenuItemId", remote.get("menuItemId"));
@@ -745,6 +866,12 @@ public final class OfflineStore {
                 }
             }
         }
+    }
+
+    private static void saveCurrentMenu(Map<String, Object> state) {
+        String catalog = "offers".equals(string(state.getOrDefault("activeMenu", "regular")))
+            ? "offerMenu" : "regularMenu";
+        state.put(catalog, copyRows(list(state, "menu")));
     }
 
     private static String nextOrderNo(Map<String, Object> state) {
@@ -758,11 +885,47 @@ public final class OfflineStore {
         return next;
     }
 
+    private static List<Object> localMenuRows(Object rawItems, Map<String, Object> state, String mode) {
+        if (!(rawItems instanceof List) || ((List<?>) rawItems).isEmpty() || ((List<?>) rawItems).size() > 500) {
+            throw new IllegalArgumentException("Each Pizza Club menu must contain 1–500 items.");
+        }
+        List<Object> items = new ArrayList<>();
+        for (Object value : (List<?>) rawItems) {
+            if (!(value instanceof Map)) {
+                throw new IllegalArgumentException("Pizza Club menu items must be objects.");
+            }
+            Map<String, Object> item = stringMap(value);
+            String name = string(item.get("name")).trim();
+            if (name.isEmpty()) throw new IllegalArgumentException("Pizza Club menu item names cannot be empty.");
+
+            BigDecimal price;
+            try {
+                price = new BigDecimal(string(item.get("price")));
+            } catch (NumberFormatException exception) {
+                throw new IllegalArgumentException("Pizza Club menu item prices must be valid numbers.", exception);
+            }
+            if (price.signum() < 0) throw new IllegalArgumentException("Pizza Club menu item prices cannot be negative.");
+
+            item.put("name", name);
+            item.put("category", string(item.get("category")).trim());
+            item.put("size", string(item.get("size")).trim());
+            item.put("price", price);
+            item.put("active", !Boolean.FALSE.equals(item.get("active")));
+            item.put("menuItemId", nextLocalId(state, "nextMenuId"));
+            item.put("menuMode", mode);
+            items.add(item);
+        }
+        return items;
+    }
+
     private static Map<String, Object> emptyState() {
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("bootstrapped", Boolean.FALSE);
         for (String collection : COLLECTIONS) state.put(collection, new ArrayList<>());
         state.put("flyerMenu", new ArrayList<>());
+        state.put("regularMenu", new ArrayList<>());
+        state.put("offerMenu", new ArrayList<>());
+        state.put("activeMenu", "regular");
         state.put("nextOrderId", -1);
         state.put("nextInventoryId", -1);
         state.put("nextStockInId", -1);
@@ -773,12 +936,16 @@ public final class OfflineStore {
     }
 
     private static Map<String, Object> readState() throws IOException {
-        if (!Files.exists(STORE_PATH)) return emptyState();
-        String content = Files.readString(STORE_PATH, StandardCharsets.UTF_8);
+        Path source = Files.exists(STORE_PATH) ? STORE_PATH : resolveLegacyStorePath();
+        if (!Files.exists(source)) return emptyState();
+        String content = Files.readString(source, StandardCharsets.UTF_8);
         Map<String, Object> state = SimpleJson.parseObject(content);
         for (String collection : COLLECTIONS) {
             if (!(state.get(collection) instanceof List)) state.put(collection, new ArrayList<>());
         }
+        if (!(state.get("regularMenu") instanceof List)) state.put("regularMenu", copyRows(list(state, "menu")));
+        if (!(state.get("offerMenu") instanceof List)) state.put("offerMenu", new ArrayList<>());
+        if (!(state.get("activeMenu") instanceof String)) state.put("activeMenu", "regular");
         return state;
     }
 

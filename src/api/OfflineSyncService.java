@@ -80,6 +80,9 @@ public final class OfflineSyncService {
             case "menu":
                 response = syncMenu(payload);
                 break;
+            case "menu-mode":
+                response = ApiClient.putOnline("/menu/mode", json(payload));
+                break;
             case "menu-delete":
                 response = deleteByLocalId("/menu/", data, "menuItemId");
                 break;
@@ -178,7 +181,12 @@ public final class OfflineSyncService {
         }
         if (id > 0) {
             try {
-                return ApiClient.deleteOnline(path + id);
+                String requestPath = path + id;
+                if (path.startsWith("/menu/")) {
+                    String menuMode = value(data.get("menuMode"));
+                    if (!menuMode.isBlank()) requestPath += "?mode=" + menuMode;
+                }
+                return ApiClient.deleteOnline(requestPath);
             } catch (Exception exception) {
                 if (exception.getMessage() != null && exception.getMessage().contains("(404)")) return "";
                 throw exception;

@@ -16,6 +16,10 @@ public final class BillPrinter {
         BillPrinterPatch.showOrderBill(component, order);
     }
 
+    public static void previewOrderBill(Component component, Order order) {
+        BillPrinterPatch.previewOrderBill(component, order);
+    }
+
     public static void showStockInBill(Component component, StockIn stockIn) {
         BillPrinterPatch.showStockInBill(component, stockIn);
     }
@@ -24,4 +28,3 @@ public final class BillPrinter {
         BillPrinterPatch.showReportText(component, string, string2);
     }
 }
-

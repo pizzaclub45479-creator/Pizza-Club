@@ -39,7 +39,7 @@ public class DailyClosingReportPanel extends JPanel {
     private final JTextField endingCashField = new JTextField("0", 10);
     private final JLabel statusLabel = new JLabel(" ");
     private final DefaultTableModel expenseModel = new DefaultTableModel(
-        new String[]{"Supplier / Store", "Bill / Receipt", "Amount Paid (Rs.)"}, 0
+        new String[]{"Supplier / Store", "Bill Amount (Rs.)", "Legacy Bill / Receipt"}, 0
     ) {
         @Override public boolean isCellEditable(int row, int column) { return true; }
     };
@@ -52,7 +52,7 @@ public class DailyClosingReportPanel extends JPanel {
 
     public DailyClosingReportPanel() {
         setLayout(new BorderLayout(10, 10));
-        setBackground(UIHelper.DARK_BG);
+        setBackground(UIHelper.PAGE_BG);
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         add(buildDateBar(), BorderLayout.NORTH);
         add(buildReportContent(), BorderLayout.CENTER);
@@ -65,9 +65,9 @@ public class DailyClosingReportPanel extends JPanel {
         bar.setBackground(UIHelper.PANEL_BG);
         bar.setBorder(UIHelper.createCustomTitledBorder("Daily Closing Report"));
         JLabel dateLabel = new JLabel("Report date (YYYY-MM-DD):");
-        dateLabel.setForeground(UIHelper.TEXT_WHITE);
+        dateLabel.setForeground(UIHelper.TEXT_PRIMARY);
         UIHelper.styleTextField(dateField);
-        JButton loadButton = UIHelper.createButton("Load Date", UIHelper.BKR_GOLD, Color.BLACK, 13);
+        JButton loadButton = UIHelper.createButton("Load Date", UIHelper.BRAND_GOLD, Color.BLACK, 13);
         loadButton.addActionListener(event -> loadDateFromField());
         bar.add(dateLabel);
         bar.add(dateField);
@@ -84,18 +84,21 @@ public class DailyClosingReportPanel extends JPanel {
         JPanel footer = new JPanel(new BorderLayout(10, 5));
         footer.setOpaque(false);
         statusLabel.setForeground(UIHelper.TEXT_MUTED);
-        JButton addExpense = UIHelper.createButton("+ Add Payment / Expense", UIHelper.BKR_GOLD, Color.BLACK, 13);
-        addExpense.addActionListener(event -> expenseModel.addRow(new Object[]{"", "", "0"}));
-        JButton removeExpense = UIHelper.createButton("Remove Selected", UIHelper.BKR_RED_DARK, Color.WHITE, 13);
+        JButton addExpense = UIHelper.createButton("+ Add Payment / Expense", UIHelper.BRAND_GOLD, Color.BLACK, 13);
+        addExpense.addActionListener(event -> addExpense());
+        JButton editExpense = UIHelper.createButton("Edit Selected", UIHelper.BRAND_GOLD, Color.BLACK, 13);
+        editExpense.addActionListener(event -> editSelectedExpense());
+        JButton removeExpense = UIHelper.createButton("Remove Selected", UIHelper.BRAND_RED_DARK, Color.WHITE, 13);
         removeExpense.addActionListener(event -> {
             int row = expenseTable.getSelectedRow();
             if (row >= 0) expenseModel.removeRow(expenseTable.convertRowIndexToModel(row));
         });
-        JButton saveButton = UIHelper.createButton("Save Daily Report", UIHelper.BKR_RED, Color.WHITE, 14);
+        JButton saveButton = UIHelper.createButton("Save Daily Report", UIHelper.BRAND_RED, Color.WHITE, 14);
         saveButton.addActionListener(event -> saveReport());
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         buttons.setOpaque(false);
         buttons.add(addExpense);
+        buttons.add(editExpense);
         buttons.add(removeExpense);
         buttons.add(saveButton);
         footer.add(statusLabel, BorderLayout.CENTER);
@@ -133,6 +136,7 @@ public class DailyClosingReportPanel extends JPanel {
     private JPanel buildExpenses() {
         expenseTable.setRowHeight(30);
         UIHelper.styleTable(expenseTable);
+        expenseTable.removeColumn(expenseTable.getColumnModel().getColumn(2));
         JScrollPane scroll = new JScrollPane(expenseTable);
         UIHelper.styleScrollPane(scroll);
         JPanel panel = new JPanel(new BorderLayout());
@@ -140,6 +144,53 @@ public class DailyClosingReportPanel extends JPanel {
         panel.setBorder(UIHelper.createCustomTitledBorder("Payments / Grocery Purchases / Bills"));
         panel.add(scroll, BorderLayout.CENTER);
         return panel;
+    }
+
+    private void addExpense() {
+        JTextField supplierField = new JTextField(18);
+        JTextField billAmountField = new JTextField("0", 18);
+        if (!showExpenseEditor("Add Payment / Expense", supplierField, billAmountField)) return;
+        expenseModel.addRow(new Object[]{
+            supplierField.getText().trim(),
+            parseAmount(billAmountField.getText(), "Bill amount").toPlainString(),
+            ""
+        });
+    }
+
+    private void editSelectedExpense() {
+        int selectedRow = expenseTable.getSelectedRow();
+        if (selectedRow < 0) {
+            JOptionPane.showMessageDialog(this, "Select an expense to edit.", "Edit Expense", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        int row = expenseTable.convertRowIndexToModel(selectedRow);
+        JTextField supplierField = new JTextField(valueAt(row, 0), 18);
+        JTextField billAmountField = new JTextField(valueAt(row, 1), 18);
+        if (!showExpenseEditor("Edit Payment / Expense", supplierField, billAmountField)) return;
+        expenseModel.setValueAt(supplierField.getText().trim(), row, 0);
+        expenseModel.setValueAt(parseAmount(billAmountField.getText(), "Bill amount").toPlainString(), row, 1);
+    }
+
+    private boolean showExpenseEditor(String title, JTextField supplierField, JTextField billAmountField) {
+        JPanel editor = new JPanel(new GridLayout(0, 1, 4, 4));
+        editor.add(new JLabel("Supplier / Store"));
+        editor.add(supplierField);
+        editor.add(new JLabel("Bill Amount (Rs.)"));
+        editor.add(billAmountField);
+        if (JOptionPane.showConfirmDialog(this, editor, title,
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
+            return false;
+        }
+        try {
+            parseAmount(billAmountField.getText(), "Bill amount");
+            if (supplierField.getText().trim().length() > 150) {
+                throw new IllegalArgumentException("Supplier names are limited to 150 characters.");
+            }
+            return true;
+        } catch (IllegalArgumentException exception) {
+            showError(exception.getMessage());
+            return false;
+        }
     }
 
     private void installCalculationListeners() {
@@ -213,8 +264,8 @@ public class DailyClosingReportPanel extends JPanel {
     private BigDecimal sumExpenseRows() {
         BigDecimal total = BigDecimal.ZERO;
         for (int row = 0; row < expenseModel.getRowCount(); row++) {
-            Object value = expenseModel.getValueAt(row, 2);
-            total = total.add(parseAmount(value == null ? "" : value.toString(), "Expense amount"));
+            Object value = expenseModel.getValueAt(row, 1);
+            total = total.add(parseAmount(value == null ? "" : value.toString(), "Bill amount"));
         }
         return total;
     }
@@ -255,7 +306,7 @@ public class DailyClosingReportPanel extends JPanel {
                 setFieldValues(report.getOpeningCash(), report.getCashSales(), report.getOnlineSales(),
                     report.getSales(), report.getExpensesTotal(), report.getEndingCash());
                 for (Expense expense : report.getExpenses()) {
-                    expenseModel.addRow(new Object[]{expense.getSupplier(), expense.getBill(), expense.getAmount().toPlainString()});
+                    expenseModel.addRow(new Object[]{expense.getSupplier(), expense.getAmount().toPlainString(), expense.getBill()});
                 }
                 statusLabel.setText("Saved report loaded.");
             }
@@ -288,11 +339,11 @@ public class DailyClosingReportPanel extends JPanel {
             List<Expense> expenses = new ArrayList<>();
             for (int row = 0; row < expenseModel.getRowCount(); row++) {
                 String supplier = valueAt(row, 0);
-                String bill = valueAt(row, 1);
-                if (supplier.length() > 150 || bill.length() > 100) {
-                    throw new IllegalArgumentException("Supplier names are limited to 150 characters and bill numbers to 100.");
+                String legacyBillReference = valueAt(row, 2);
+                if (supplier.length() > 150) {
+                    throw new IllegalArgumentException("Supplier names are limited to 150 characters.");
                 }
-                expenses.add(new Expense(supplier, bill, parseAmount(valueAt(row, 2), "Expense amount")));
+                expenses.add(new Expense(supplier, legacyBillReference, parseAmount(valueAt(row, 1), "Bill amount")));
             }
             DailyClosingReport report = new DailyClosingReport(
                 date,

@@ -37,7 +37,7 @@ extends JPanel {
 
     public OrderHistoryPanel() {
         this.setLayout(new BorderLayout(12, 12));
-        this.setBackground(UIHelper.DARK_BG);
+        this.setBackground(UIHelper.PAGE_BG);
         this.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         this.add((Component)this.buildFilterBar(), "North");
         this.add((Component)this.buildTable(), "Center");
@@ -53,7 +53,7 @@ extends JPanel {
         Font font = new Font("SansSerif", 1, 14);
         Font font2 = new Font("SansSerif", 0, 14);
 
-        JButton jButton = UIHelper.createButton("Today's Orders", UIHelper.BKR_RED, Color.WHITE, 14);
+        JButton jButton = UIHelper.createButton("Today's Orders", UIHelper.BRAND_RED, Color.WHITE, 14);
         jButton.setPreferredSize(new Dimension(160, 36));
         jButton.addActionListener(actionEvent -> {
             this.fromField.setText(LocalDate.now().toString());
@@ -87,7 +87,7 @@ extends JPanel {
         UIHelper.styleTextField(this.toField);
         this.toField.setPreferredSize(new Dimension(110, 34));
 
-        JButton jButton4 = UIHelper.createButton("Filter Date Range", UIHelper.BKR_GOLD, Color.BLACK, 14);
+        JButton jButton4 = UIHelper.createButton("Filter Date Range", UIHelper.BRAND_GOLD, Color.BLACK, 14);
         jButton4.setPreferredSize(new Dimension(170, 36));
         jButton4.addActionListener(actionEvent -> {
             try {
@@ -102,11 +102,11 @@ extends JPanel {
 
         JLabel jLabel = new JLabel("From:");
         jLabel.setFont(font);
-        jLabel.setForeground(UIHelper.TEXT_WHITE);
+        jLabel.setForeground(UIHelper.TEXT_PRIMARY);
 
         JLabel jLabel2 = new JLabel("To:");
         jLabel2.setFont(font);
-        jLabel2.setForeground(UIHelper.TEXT_WHITE);
+        jLabel2.setForeground(UIHelper.TEXT_PRIMARY);
 
         jPanel.add(jButton);
         jPanel.add(jButton2);
@@ -120,7 +120,7 @@ extends JPanel {
     }
 
     private JComponent buildTable() {
-        Object[] objectArray = new String[]{"Order ID", "Order No", "Date", "Time", "Type", "Payment", "Total (Rs.)"};
+        Object[] objectArray = new String[]{"Order ID", "Order No", "First Item", "Time", "Type", "Payment", "Total (Rs.)"};
         this.tableModel = new DefaultTableModel(objectArray, 0){
 
             @Override
@@ -139,7 +139,7 @@ extends JPanel {
                 this.setHorizontalAlignment(4);
                 this.setFont(this.getFont().deriveFont(Font.BOLD));
                 if (!bl) {
-                    this.setForeground(UIHelper.BKR_GOLD_BRIGHT);
+                    this.setForeground(UIHelper.BRAND_AMBER);
                 }
                 return component;
             }
@@ -158,12 +158,18 @@ extends JPanel {
 
     private JComponent buildActionBar() {
         JPanel jPanel = new JPanel(new FlowLayout(2, 12, 8));
-        jPanel.setBackground(UIHelper.DARK_BG);
+        jPanel.setBackground(UIHelper.PAGE_BG);
 
-        JButton jButton = UIHelper.createButton("View / Reprint Selected Order", UIHelper.BKR_RED, Color.WHITE, 14);
-        jButton.setPreferredSize(new Dimension(270, 38));
-        jButton.addActionListener(actionEvent -> this.viewSelected());
-        jPanel.add(jButton);
+        JButton viewButton = UIHelper.createButton("View Selected Order", UIHelper.BRAND_RED, Color.WHITE, 14);
+        viewButton.setPreferredSize(new Dimension(190, 38));
+        viewButton.addActionListener(actionEvent -> this.viewSelected());
+
+        JButton printButton = UIHelper.createButton("Print Selected Order", UIHelper.BRAND_RED_DARK, Color.WHITE, 14);
+        printButton.setPreferredSize(new Dimension(190, 38));
+        printButton.addActionListener(actionEvent -> this.printSelected());
+
+        jPanel.add(viewButton);
+        jPanel.add(printButton);
         return jPanel;
     }
 
@@ -173,21 +179,40 @@ extends JPanel {
 
     private void loadOrders(LocalDate localDate, LocalDate localDate2) {
         this.tableModel.setRowCount(0);
-        List<Order> list = this.orderDAO.getOrdersBetween(localDate, localDate2);
+        List<Order> list = this.orderDAO.getOrdersBetweenWithItems(localDate, localDate2);
         for (Order order : list) {
-            this.tableModel.addRow(new Object[]{order.getOrderId(), order.getOrderNo(), order.getOrderDate(), order.getOrderTime(), order.getOrderType(), order.getPaymentType(), order.getTotalAmount()});
+            String firstItem = order.getItems() != null && !order.getItems().isEmpty()
+                ? order.getItems().get(0).getMenuItemName()
+                : "Item details unavailable";
+            this.tableModel.addRow(new Object[]{order.getOrderId(), order.getOrderNo(), firstItem, order.getOrderTime(), order.getOrderType(), order.getPaymentType(), order.getTotalAmount()});
         }
     }
 
     private void viewSelected() {
+        Order order = getSelectedOrder();
+        if (order != null) {
+            BillPrinter.previewOrderBill(this, order);
+        }
+    }
+
+    private void printSelected() {
+        Order order = getSelectedOrder();
+        if (order != null) {
+            BillPrinter.showOrderBill(this, order);
+        }
+    }
+
+    private Order getSelectedOrder() {
         int n = this.table.getSelectedRow();
         if (n < 0) {
             JOptionPane.showMessageDialog(this, "Select an order first.", "No Selection", 2);
-            return;
+            return null;
         }
         int n2 = (Integer)this.tableModel.getValueAt(n, 0);
         Order order = this.orderDAO.getOrderWithItems(n2);
-        BillPrinter.showOrderBill(this, order);
+        if (order == null) {
+            JOptionPane.showMessageDialog(this, "Could not load the selected order.", "Order Error", JOptionPane.ERROR_MESSAGE);
+        }
+        return order;
     }
 }
-

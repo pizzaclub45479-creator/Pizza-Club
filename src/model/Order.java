@@ -26,6 +26,7 @@ public class Order {
     private BigDecimal serviceCharge = BigDecimal.ZERO;
     private BigDecimal totalAmount = BigDecimal.ZERO;
     private String status = "Completed";
+    private String clientOrderId;
     private boolean notified;
     private List<OrderItem> items = new ArrayList<OrderItem>();
 
@@ -147,6 +148,14 @@ public class Order {
 
     public void setStatus(String string) {
         this.status = string;
+    }
+
+    public String getClientOrderId() {
+        return this.clientOrderId;
+    }
+
+    public void setClientOrderId(String clientOrderId) {
+        this.clientOrderId = clientOrderId;
     }
 
     public boolean isNotified() {

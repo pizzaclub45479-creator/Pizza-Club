@@ -15,7 +15,9 @@ import java.awt.Insets;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
@@ -44,10 +46,11 @@ extends JPanel {
     private JLabel summaryServiceLabel;
     private JLabel summaryCashLabel;
     private JLabel summaryOnlineLabel;
+    private String printSummaryText = "";
 
     public SalesReportPanel() {
         this.setLayout(new BorderLayout(12, 12));
-        this.setBackground(UIHelper.DARK_BG);
+        this.setBackground(UIHelper.PAGE_BG);
         this.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         this.add((Component)this.buildControls(), "North");
         this.add((Component)this.buildResultArea(), "Center");
@@ -63,9 +66,13 @@ extends JPanel {
         Font font = new Font("SansSerif", 1, 14);
         Font font2 = new Font("SansSerif", 0, 14);
 
-        JButton jButton = UIHelper.createButton("Today's Sales", UIHelper.BKR_RED, Color.WHITE, 14);
-        jButton.setPreferredSize(new Dimension(140, 36));
-        jButton.addActionListener(actionEvent -> this.generateReport(LocalDate.now(), LocalDate.now()));
+        JButton jButton = UIHelper.createButton("Yesterday Sales", UIHelper.BRAND_RED, Color.WHITE, 14);
+        jButton.setFont(new Font("Dialog", Font.BOLD, 14));
+        jButton.setPreferredSize(new Dimension(180, 36));
+        jButton.addActionListener(actionEvent -> {
+            LocalDate yesterday = LocalDate.now().minusDays(1);
+            this.generateReport(yesterday, yesterday);
+        });
 
         this.fromField = new JTextField(LocalDate.now().toString(), 10);
         UIHelper.styleTextField(this.fromField);
@@ -75,7 +82,7 @@ extends JPanel {
         UIHelper.styleTextField(this.toField);
         this.toField.setPreferredSize(new Dimension(110, 34));
 
-        JButton jButton2 = UIHelper.createButton("Filter Date Range", UIHelper.BKR_GOLD, Color.BLACK, 14);
+        JButton jButton2 = UIHelper.createButton("Filter Date Range", UIHelper.BRAND_GOLD, Color.BLACK, 14);
         jButton2.setPreferredSize(new Dimension(160, 36));
         jButton2.addActionListener(actionEvent -> {
             try {
@@ -88,17 +95,17 @@ extends JPanel {
             }
         });
 
-        JButton jButton3 = UIHelper.createButton("Print Report", UIHelper.BKR_RED_DARK, Color.WHITE, 14);
+        JButton jButton3 = UIHelper.createButton("Print Report", UIHelper.BRAND_RED_DARK, Color.WHITE, 14);
         jButton3.setPreferredSize(new Dimension(140, 36));
-        jButton3.addActionListener(actionEvent -> BillPrinter.showReportText(this, "Sales Report", this.resultArea.getText()));
+        jButton3.addActionListener(actionEvent -> BillPrinter.showReportText(this, "Sales Summary", this.printSummaryText));
 
         JLabel jLabel = new JLabel("From (YYYY-MM-DD):");
         jLabel.setFont(font);
-        jLabel.setForeground(UIHelper.TEXT_WHITE);
+        jLabel.setForeground(UIHelper.TEXT_PRIMARY);
 
         JLabel jLabel2 = new JLabel("To:");
         jLabel2.setFont(font);
-        jLabel2.setForeground(UIHelper.TEXT_WHITE);
+        jLabel2.setForeground(UIHelper.TEXT_PRIMARY);
 
         jPanel.add(jButton);
         jPanel.add(jLabel);
@@ -114,8 +121,8 @@ extends JPanel {
         this.resultArea = new JTextArea();
         this.resultArea.setFont(new Font("Monospaced", Font.PLAIN, 14));
         this.resultArea.setBackground(UIHelper.PANEL_BG);
-        this.resultArea.setForeground(UIHelper.BKR_GOLD_BRIGHT);
-        this.resultArea.setCaretColor(UIHelper.BKR_GOLD);
+        this.resultArea.setForeground(UIHelper.BRAND_AMBER);
+        this.resultArea.setCaretColor(UIHelper.BRAND_GOLD);
         this.resultArea.setEditable(false);
         this.resultArea.setMargin(new Insets(12, 16, 12, 16));
 
@@ -134,11 +141,11 @@ extends JPanel {
 
         this.summaryCountLabel = new JLabel("Total Orders: 0");
         this.summaryCountLabel.setFont(new Font("SansSerif", 1, 16));
-        this.summaryCountLabel.setForeground(UIHelper.TEXT_WHITE);
+        this.summaryCountLabel.setForeground(UIHelper.TEXT_PRIMARY);
 
         this.summaryTotalLabel = new JLabel("Final Total Sales: Rs. 0.00");
         this.summaryTotalLabel.setFont(new Font("SansSerif", 1, 20));
-        this.summaryTotalLabel.setForeground(UIHelper.BKR_GOLD_BRIGHT);
+        this.summaryTotalLabel.setForeground(UIHelper.BRAND_AMBER);
 
         this.summaryDeliveryLabel = new JLabel("Delivery Charges: Rs. 0.00");
         this.summaryDeliveryLabel.setFont(new Font("SansSerif", 1, 16));
@@ -154,10 +161,10 @@ extends JPanel {
         this.summaryOnlineLabel.setFont(new Font("SansSerif", 1, 16));
         this.summaryOnlineLabel.setForeground(UIHelper.TEXT_MUTED);
 
-        UIHelper.styleSummaryCard(this.summaryCountLabel, UIHelper.BKR_RED);
-        UIHelper.styleSummaryCard(this.summaryTotalLabel, UIHelper.BKR_GOLD);
-        UIHelper.styleSummaryCard(this.summaryDeliveryLabel, UIHelper.BKR_GOLD);
-        UIHelper.styleSummaryCard(this.summaryServiceLabel, UIHelper.BKR_GOLD);
+        UIHelper.styleSummaryCard(this.summaryCountLabel, UIHelper.BRAND_RED);
+        UIHelper.styleSummaryCard(this.summaryTotalLabel, UIHelper.BRAND_GOLD);
+        UIHelper.styleSummaryCard(this.summaryDeliveryLabel, UIHelper.BRAND_GOLD);
+        UIHelper.styleSummaryCard(this.summaryServiceLabel, UIHelper.BRAND_GOLD);
         UIHelper.styleSummaryCard(this.summaryCashLabel, new Color(60, 130, 70));
         UIHelper.styleSummaryCard(this.summaryOnlineLabel, new Color(40, 100, 180));
         this.summaryCountLabel.setForeground(new Color(50, 50, 50));
@@ -194,7 +201,7 @@ extends JPanel {
         DateTimeFormatter dateTimeFormatter = DateTimeFormatter.ofPattern("dd-MM-yyyy");
         DateTimeFormatter dateTimeFormatter2 = DateTimeFormatter.ofPattern("hh:mm a");
         stringBuilder.append(string);
-        stringBuilder.append("                      BKR FAST FOOD - SALES REPORT\n");
+        stringBuilder.append("                      PIZZA CLUB - SALES REPORT\n");
         stringBuilder.append(string);
         if (localDate.equals(localDate2)) {
             stringBuilder.append("Report Date   : ").append(localDate.format(dateTimeFormatter)).append("\n");
@@ -208,6 +215,7 @@ extends JPanel {
         BigDecimal cashTotal = BigDecimal.ZERO;
         BigDecimal onlineTotal = BigDecimal.ZERO;
         BigDecimal cardTotal = BigDecimal.ZERO;
+        Map<String, Integer> itemQuantities = new LinkedHashMap<>();
         int n = 0;
         LocalDate localDate3 = localDate;
         while (!localDate3.isAfter(localDate2)) {
@@ -240,6 +248,9 @@ extends JPanel {
                     int n2 = 1;
                     if (order.getItems() != null) {
                         for (OrderItem orderItem : order.getItems()) {
+                            if (orderItem.getMenuItemName() != null && !orderItem.getMenuItemName().trim().isEmpty()) {
+                                itemQuantities.merge(orderItem.getMenuItemName().trim(), orderItem.getQuantity(), Integer::sum);
+                            }
                             stringBuilder.append(String.format("  %d. %-24s  Qty: %-3d  Total: Rs. %s%n", n2++, orderItem.getMenuItemName(), orderItem.getQuantity(), orderItem.getLineTotal() != null ? orderItem.getLineTotal().toPlainString() : "0"));
                         }
                     }
@@ -273,6 +284,36 @@ extends JPanel {
         stringBuilder.append(String.format("ONLINE SALES       : Rs. %s%n", onlineTotal.toPlainString()));
         stringBuilder.append(String.format("CARD SALES         : Rs. %s%n", cardTotal.toPlainString()));
         stringBuilder.append(string);
+        StringBuilder printSummary = new StringBuilder();
+        printSummary.append("======================================================================\n");
+        printSummary.append("                    PIZZA CLUB - SALES SUMMARY\n");
+        printSummary.append("======================================================================\n");
+        if (localDate.equals(localDate2)) {
+            printSummary.append("Report Date   : ").append(localDate.format(dateTimeFormatter)).append('\n');
+        } else {
+            printSummary.append("Report Period : ").append(localDate.format(dateTimeFormatter))
+                .append(" to ").append(localDate2.format(dateTimeFormatter)).append('\n');
+        }
+        printSummary.append("----------------------------------------------------------------------\n");
+        printSummary.append(String.format("Total Orders: %d%n%n", n));
+        printSummary.append("ITEM QUANTITIES\n");
+        printSummary.append("----------------------------------------------------------------------\n");
+        if (itemQuantities.isEmpty()) {
+            printSummary.append("No items found for this selected date/period.\n");
+        } else {
+            for (Map.Entry<String, Integer> entry : itemQuantities.entrySet()) {
+                printSummary.append(String.format("%-4d %s%n", entry.getValue(), entry.getKey()));
+            }
+        }
+        printSummary.append("----------------------------------------------------------------------\n");
+        printSummary.append(String.format("FINAL TOTAL SALES : Rs. %s%n", bigDecimal.toPlainString()));
+        printSummary.append(String.format("CASH SALES        : Rs. %s%n", cashTotal.toPlainString()));
+        printSummary.append(String.format("ONLINE SALES      : Rs. %s%n", onlineTotal.toPlainString()));
+        printSummary.append(String.format("CARD SALES        : Rs. %s%n", cardTotal.toPlainString()));
+        printSummary.append(String.format("DELIVERY CHARGES  : Rs. %s%n", bigDecimal2.toPlainString()));
+        printSummary.append(String.format("SERVICE CHARGES   : Rs. %s%n", bigDecimal3.toPlainString()));
+        printSummary.append("======================================================================\n");
+        this.printSummaryText = printSummary.toString();
         this.resultArea.setText(stringBuilder.toString());
         this.resultArea.setCaretPosition(0);
         this.summaryCountLabel.setText("Total Orders: " + n);
@@ -284,9 +325,6 @@ extends JPanel {
     }
 
     public void refresh() {
-        this.fromField.setText(LocalDate.now().toString());
-        this.toField.setText(LocalDate.now().toString());
         this.generateReport(LocalDate.now(), LocalDate.now());
     }
 }
-

@@ -30,7 +30,7 @@ import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.plaf.basic.BasicTabbedPaneUI;
-import util.BKRLogoPanel;
+import util.PizzaClubLogoPanel;
 import util.UIHelper;
 
 public class MainFrame
@@ -50,18 +50,18 @@ extends JFrame {
     private JTabbedPane tabs;
 
     public MainFrame() {
-        this.setTitle("BKR BACHA KHAN RESTAURANT & FAST FOOD");
+        this.setTitle("Pizza Club - Restaurant POS");
         this.setDefaultCloseOperation(3);
         this.setSize(1280, 830);
         this.setMinimumSize(new Dimension(1080, 700));
         this.setLocationRelativeTo(null);
-        this.getContentPane().setBackground(UIHelper.DARK_BG);
+        this.getContentPane().setBackground(UIHelper.PAGE_BG);
 
         JTabbedPane jTabbedPane = new JTabbedPane();
         this.tabs = jTabbedPane;
         jTabbedPane.setFont(new Font("Segoe UI", Font.BOLD, 14));
-        jTabbedPane.setBackground(UIHelper.DARK_BG);
-        jTabbedPane.setForeground(UIHelper.BKR_RED);
+        jTabbedPane.setBackground(UIHelper.PAGE_BG);
+        jTabbedPane.setForeground(UIHelper.BRAND_RED);
         jTabbedPane.setUI(new BasicTabbedPaneUI() {
             @Override
             protected void installDefaults() {
@@ -76,7 +76,7 @@ extends JFrame {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 if (isSelected) {
-                    g2.setPaint(new GradientPaint(x, y, UIHelper.BKR_RED, x, y + h, UIHelper.BKR_RED_DARK));
+                    g2.setPaint(new GradientPaint(x, y, UIHelper.BRAND_RED, x, y + h, UIHelper.BRAND_RED_DARK));
                     g2.fillRoundRect(x, y, w, h + 5, 12, 12);
                 } else {
                     g2.setColor(UIHelper.PANEL_BG);
@@ -148,7 +148,7 @@ extends JFrame {
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setPaint(new GradientPaint(0, 0, UIHelper.BKR_RED_DARK, getWidth(), getHeight(), UIHelper.BKR_RED));
+                g2.setPaint(new GradientPaint(0, 0, UIHelper.BRAND_RED_DARK, getWidth(), getHeight(), UIHelper.BRAND_RED));
                 g2.fillRect(0, 0, getWidth(), getHeight());
                 g2.setColor(new Color(0, 0, 0, 45));
                 g2.fillRect(0, getHeight() - 4, getWidth(), 2);
@@ -158,7 +158,7 @@ extends JFrame {
         };
         jPanel.setOpaque(false);
         jPanel.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createMatteBorder(0, 0, 4, 0, UIHelper.BKR_GOLD),
+            BorderFactory.createMatteBorder(0, 0, 4, 0, UIHelper.BRAND_GOLD),
             BorderFactory.createEmptyBorder(10, 20, 10, 20)
         ));
 
@@ -166,23 +166,23 @@ extends JFrame {
         JPanel brandBox = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
         brandBox.setOpaque(false);
 
-        BKRLogoPanel logo = new BKRLogoPanel();
+        PizzaClubLogoPanel logo = new PizzaClubLogoPanel();
         brandBox.add(logo);
 
         JPanel titleBox = new JPanel();
         titleBox.setLayout(new BoxLayout(titleBox, BoxLayout.Y_AXIS));
         titleBox.setOpaque(false);
 
-        JLabel titleLabel = new JLabel("BKR BACHA KHAN RESTAURANT");
+        JLabel titleLabel = new JLabel("PIZZA CLUB");
         titleLabel.setFont(new Font("Impact", Font.PLAIN, 24));
         titleLabel.setForeground(Color.WHITE);
 
-        JLabel subtitleLabel = new JLabel("AND FAST FOOD");
+        JLabel subtitleLabel = new JLabel("GREAT TASTE  |  GREAT QUALITY  |  GREAT PRICES");
         subtitleLabel.setFont(new Font("SansSerif", Font.BOLD, 15));
         subtitleLabel.setForeground(new Color(255, 221, 140));
 
-        JLabel infoLabel = new JLabel("MAIN GT ROAD, ESSORI STOP, NEAR ARMY PUBLIC SCHOOL   \u2022   Tel: 0333-6250944");
-        infoLabel.setFont(new Font("SansSerif", Font.BOLD, 11));
+        JLabel infoLabel = new JLabel("<html>MAIN G.T. ROAD, NEAR KHUSHAL KHAN KHATTAK LIBRARY,<br>ALI GRAH U-TURN, AKORA KHATTAK  |  0331-3005858 / 0311-9192439</html>");
+        infoLabel.setFont(new Font("SansSerif", Font.BOLD, 10));
         infoLabel.setForeground(new Color(250, 236, 215));
 
         titleBox.add(titleLabel);
@@ -206,11 +206,11 @@ extends JFrame {
             BorderFactory.createEmptyBorder(6, 12, 6, 12)
         ));
 
-        JButton serverBtn = UIHelper.createButton("Server Connection", UIHelper.BKR_RED_DARK, Color.WHITE, 12);
+        JButton serverBtn = UIHelper.createButton("Server Connection", UIHelper.BRAND_RED_DARK, Color.WHITE, 12);
         serverBtn.addActionListener(actionEvent -> this.showServerSettingsDialog());
-        this.modeButton = UIHelper.createButton("", UIHelper.BKR_GOLD, Color.BLACK, 12);
+        this.modeButton = UIHelper.createButton("", UIHelper.BRAND_GOLD, Color.BLACK, 12);
         this.modeButton.addActionListener(actionEvent -> this.toggleMode());
-        JButton syncButton = UIHelper.createButton("Sync Center", UIHelper.BKR_RED_DARK, Color.WHITE, 12);
+        JButton syncButton = UIHelper.createButton("Sync Center", UIHelper.BRAND_RED_DARK, Color.WHITE, 12);
         syncButton.addActionListener(actionEvent -> new OfflineSyncCenterDialog(this).setVisible(true));
 
         rightBox.add(this.serverStatusLabel);
@@ -282,7 +282,7 @@ extends JFrame {
     private void showServerSettingsDialog() {
         JPanel jPanel = new JPanel(new BorderLayout(10, 10));
         jPanel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
-        JLabel jLabel = new JLabel("<html><b>Server Address (Local IP or Live Cloud URL):</b><br><font color='#555555'>Examples: <code>http://192.168.1.100:8080</code> or <code>https://api.bkrfastfood.com</code></font></html>");
+        JLabel jLabel = new JLabel("<html><b>Server Address (Local IP or Live Cloud URL):</b><br><font color='#555555'>Examples: <code>http://192.168.1.100:8080</code> or <code>https://api.example.com</code></font></html>");
         JTextField jTextField = new JTextField(ApiClient.getBaseUrl(), 28);
         jTextField.setFont(new Font("SansSerif", 0, 13));
         jPanel.add((Component)jLabel, "North");
@@ -296,7 +296,7 @@ extends JFrame {
             ApiClient.saveConfig(string, 0);
             this.updateModeDisplay();
             if (ApiClient.testConnection()) {
-                JOptionPane.showMessageDialog(this, "Successfully connected to BKR Backend Server!\n" + ApiClient.getBaseUrl(), "Connected", 1);
+                JOptionPane.showMessageDialog(this, "Successfully connected to the Pizza Club service!\n" + ApiClient.getBaseUrl(), "Connected", 1);
             } else {
                 JOptionPane.showMessageDialog(this, "Could not connect to server at:\n" + ApiClient.getBaseUrl() + "\n\nPlease check if backend server is online and URL is correct.", "Connection Warning", 2);
             }

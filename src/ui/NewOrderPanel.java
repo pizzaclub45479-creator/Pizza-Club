@@ -16,6 +16,8 @@ import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.math.BigDecimal;
@@ -34,7 +36,9 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
+import javax.swing.DefaultListModel;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -57,7 +61,7 @@ import util.WrapLayout;
 
 public class NewOrderPanel
 extends JPanel {
-    private static final List<String> CATEGORY_ORDER = Arrays.asList("Pizza", "Burger", "Chicken Broast", "Hot Wings", "Fries", "Drinks", "Juices", "Deals", "Pasta", "Paratha Roll", "Shawarma", "Wrap", "BKR Special Karahi", "BKR Handi (Boneless)", "BKR Soup (Boneless)", "BKR Naan (Roti)");
+    private static final List<String> CATEGORY_ORDER = Arrays.asList("Pizza", "Pizza Club Special", "Burger", "Shawarma", "Afghani Wraps", "Hot Wings", "Chicken Nuggets", "Fries", "Pasta", "Drinks", "Desserts", "Extras", "Deals");
     private final MenuDAO menuDAO = new MenuDAO();
     private final InventoryDAO inventoryDAO = new InventoryDAO();
     private final OrderDAO orderDAO = new OrderDAO();
@@ -68,6 +72,8 @@ extends JPanel {
     private JPanel itemGridPanel;
     private JScrollPane itemScrollPane;
     private JSpinner qtySpinner;
+    private JComboBox<String> menuModeCombo;
+    private boolean updatingMenuMode;
     private JComboBox<String> orderTypeCombo;
     private JComboBox<String> paymentTypeCombo;
     private JCheckBox tableNumberCheck;
@@ -81,7 +87,8 @@ extends JPanel {
     private JTable lineTable;
     private JLabel subtotalLabel;
     private JLabel totalLabel;
-    private JLabel lowStockLabel;
+    private DefaultListModel<String> lowStockListModel;
+    private JList<String> lowStockList;
     private JPanel lowStockPanel;
     private List<MenuItem> rawMenuItems = new ArrayList<MenuItem>();
     private final Map<Integer, String> displayedSizes = new LinkedHashMap<Integer, String>();
@@ -89,8 +96,14 @@ extends JPanel {
     public NewOrderPanel(Runnable runnable) {
         this.onSaved = runnable;
         this.setLayout(new BorderLayout(10, 10));
-        this.setBackground(UIHelper.DARK_BG);
+        this.setBackground(UIHelper.PAGE_BG);
         this.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
+        this.addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentShown(ComponentEvent event) {
+                NewOrderPanel.this.refreshLowStockWarnings();
+            }
+        });
 
         JSplitPane splitPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT, this.buildMenuBrowserSection(), this.buildOrderSummarySection());
         splitPane.setResizeWeight(0.62);
@@ -98,18 +111,30 @@ extends JPanel {
         splitPane.setDividerSize(8);
         splitPane.setBorder(BorderFactory.createEmptyBorder());
         splitPane.setContinuousLayout(true);
-        splitPane.setBackground(UIHelper.DARK_BG);
+        splitPane.setBackground(UIHelper.PAGE_BG);
         splitPane.setOpaque(false);
         if (splitPane.getUI() instanceof BasicSplitPaneUI) {
-            ((BasicSplitPaneUI) splitPane.getUI()).getDivider().setBackground(UIHelper.DARK_BG);
+            ((BasicSplitPaneUI) splitPane.getUI()).getDivider().setBackground(UIHelper.PAGE_BG);
         }
         this.add((Component) splitPane, BorderLayout.CENTER);
         this.refreshMenuItems();
     }
 
+    private void changeMenuMode() {
+        if (this.updatingMenuMode) return;
+        String mode = this.menuModeCombo.getSelectedIndex() == 1 ? "offers" : "regular";
+        try {
+            this.menuDAO.setActiveMenuMode(mode);
+            this.refreshMenuItems();
+        } catch (Exception exception) {
+            JOptionPane.showMessageDialog(this, "Could not switch menus: " + exception.getMessage(), "Menu Error", JOptionPane.ERROR_MESSAGE);
+            this.refreshMenuItems();
+        }
+    }
+
     private JComponent buildMenuBrowserSection() {
         JPanel jPanel = new JPanel(new BorderLayout(8, 6));
-        jPanel.setBackground(UIHelper.DARK_BG);
+        jPanel.setBackground(UIHelper.PAGE_BG);
         jPanel.setMinimumSize(new Dimension(0, 220));
 
         JPanel jPanel2 = new JPanel(new FlowLayout(0, 12, 3));
@@ -121,24 +146,28 @@ extends JPanel {
 
         JLabel jLabel = new JLabel("Quantity per click:");
         jLabel.setFont(new Font("SansSerif", 1, 14));
-        jLabel.setForeground(UIHelper.TEXT_WHITE);
+        jLabel.setForeground(UIHelper.TEXT_PRIMARY);
 
         this.qtySpinner = new JSpinner(new SpinnerNumberModel(1, 1, 100, 1));
         this.qtySpinner.setFont(new Font("SansSerif", 1, 13));
         this.qtySpinner.setPreferredSize(new Dimension(70, 26));
 
-        JLabel jLabel2 = new JLabel("Tip: Select category on left, then click any item or size button to add to bill.");
-        jLabel2.setFont(new Font("SansSerif", 0, 13));
-        jLabel2.setForeground(UIHelper.TEXT_MUTED);
+        JLabel menuModeLabel = new JLabel("Price list:");
+        menuModeLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
+        menuModeLabel.setForeground(UIHelper.TEXT_PRIMARY);
+        this.menuModeCombo = new JComboBox<>(new String[]{"Regular Menu", "15-Day Opening Offers"});
+        this.menuModeCombo.setPreferredSize(new Dimension(190, 30));
+        UIHelper.styleComboBox(this.menuModeCombo);
+        this.menuModeCombo.addActionListener(event -> this.changeMenuMode());
 
         jPanel2.add(jLabel);
         jPanel2.add(this.qtySpinner);
-        jPanel2.add(Box.createHorizontalStrut(10));
-        jPanel2.add(jLabel2);
+        jPanel2.add(menuModeLabel);
+        jPanel2.add(this.menuModeCombo);
 
         this.categoryListPanel = new JPanel();
         this.categoryListPanel.setLayout(new BoxLayout(this.categoryListPanel, 1));
-        this.categoryListPanel.setBackground(new Color(81, 48, 37));
+        this.categoryListPanel.setBackground(UIHelper.PANEL_BG);
         this.categoryListPanel.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
 
         JScrollPane jScrollPane = new JScrollPane(this.categoryListPanel);
@@ -146,26 +175,37 @@ extends JPanel {
         jScrollPane.setHorizontalScrollBarPolicy(31);
         jScrollPane.setVerticalScrollBarPolicy(20);
         UIHelper.styleScrollPane(jScrollPane);
-        jScrollPane.setBorder(BorderFactory.createLineBorder(new Color(81, 48, 37), 1));
+        jScrollPane.setBorder(BorderFactory.createLineBorder(UIHelper.BORDER_DARK, 1));
 
         this.itemGridPanel = new JPanel(new WrapLayout(0, 10, 10));
-        this.itemGridPanel.setBackground(new Color(250, 246, 239));
+        this.itemGridPanel.setBackground(UIHelper.PANEL_BG);
 
         this.itemScrollPane = new JScrollPane(this.itemGridPanel);
         this.itemScrollPane.setVerticalScrollBarPolicy(20);
         this.itemScrollPane.setHorizontalScrollBarPolicy(31);
         UIHelper.styleScrollPane(this.itemScrollPane);
         this.itemScrollPane.getVerticalScrollBar().setUnitIncrement(18);
-        this.itemScrollPane.getViewport().setBackground(new Color(250, 246, 239));
+        this.itemScrollPane.getViewport().setBackground(UIHelper.PANEL_BG);
 
         JPanel jPanel3 = new JPanel(new BorderLayout(6, 0));
-        jPanel3.setBackground(new Color(250, 246, 239));
+        jPanel3.setBackground(UIHelper.PANEL_BG);
         jPanel3.add((Component)jScrollPane, "West");
         jPanel3.add((Component)this.itemScrollPane, "Center");
 
         jPanel.add((Component)jPanel2, "North");
         jPanel.add((Component)jPanel3, "Center");
         return jPanel;
+    }
+
+    private static int pizzaSizeOrder(String size) {
+        if (size == null) return Integer.MAX_VALUE;
+        switch (size.trim().toLowerCase()) {
+            case "small": return 0;
+            case "medium": return 1;
+            case "large": return 2;
+            case "xl": return 3;
+            default: return Integer.MAX_VALUE;
+        }
     }
 
     private JComponent buildOrderSummarySection() {
@@ -198,7 +238,7 @@ extends JPanel {
                 this.setHorizontalAlignment(4);
                 this.setFont(this.getFont().deriveFont(Font.BOLD));
                 if (!bl) {
-                    this.setForeground(UIHelper.BKR_GOLD_BRIGHT);
+                    this.setForeground(UIHelper.BRAND_AMBER);
                 }
                 return component;
             }
@@ -234,7 +274,7 @@ extends JPanel {
 
         this.tableNumberCheck = new JCheckBox("Table No.");
         this.tableNumberCheck.setFont(font);
-        this.tableNumberCheck.setForeground(UIHelper.TEXT_WHITE);
+        this.tableNumberCheck.setForeground(UIHelper.TEXT_PRIMARY);
         this.tableNumberCheck.setOpaque(false);
 
         this.tableNumberField = new JTextField("", 5);
@@ -256,7 +296,7 @@ extends JPanel {
 
         this.deliveryChargeCheck = new JCheckBox("Delivery (Rs.)");
         this.deliveryChargeCheck.setFont(font);
-        this.deliveryChargeCheck.setForeground(UIHelper.TEXT_WHITE);
+        this.deliveryChargeCheck.setForeground(UIHelper.TEXT_PRIMARY);
         this.deliveryChargeCheck.setOpaque(false);
 
         this.deliveryChargeField = new JTextField("0", 5);
@@ -265,7 +305,7 @@ extends JPanel {
 
         this.serviceChargeCheck = new JCheckBox("Service (%)");
         this.serviceChargeCheck.setFont(font);
-        this.serviceChargeCheck.setForeground(UIHelper.TEXT_WHITE);
+        this.serviceChargeCheck.setForeground(UIHelper.TEXT_PRIMARY);
         this.serviceChargeCheck.setOpaque(false);
 
         this.serviceChargeField = new JTextField("0", 4);
@@ -300,7 +340,7 @@ extends JPanel {
         jButton2.setPreferredSize(new Dimension(68, 32));
         jButton2.addActionListener(actionEvent -> this.modifySelectedQty(-1));
 
-        JButton jButton3 = UIHelper.createButton("Remove", UIHelper.BKR_RED, Color.WHITE, 12);
+        JButton jButton3 = UIHelper.createButton("Remove", UIHelper.BRAND_RED, Color.WHITE, 12);
         jButton3.setPreferredSize(new Dimension(75, 32));
         jButton3.addActionListener(actionEvent -> {
             int n = this.lineTable.getSelectedRow();
@@ -314,15 +354,15 @@ extends JPanel {
 
         JLabel jLabel = new JLabel("Type:");
         jLabel.setFont(font);
-        jLabel.setForeground(UIHelper.TEXT_WHITE);
+        jLabel.setForeground(UIHelper.TEXT_PRIMARY);
 
         JLabel jLabel2 = new JLabel("Pay:");
         jLabel2.setFont(font);
-        jLabel2.setForeground(UIHelper.TEXT_WHITE);
+        jLabel2.setForeground(UIHelper.TEXT_PRIMARY);
 
         JLabel jLabel3 = new JLabel("Disc (Rs.):");
         jLabel3.setFont(font);
-        jLabel3.setForeground(UIHelper.TEXT_WHITE);
+        jLabel3.setForeground(UIHelper.TEXT_PRIMARY);
 
         jPanel3.add(jLabel);
         jPanel3.add(this.orderTypeCombo);
@@ -341,19 +381,37 @@ extends JPanel {
         jPanel3.add(jButton2);
         jPanel3.add(jButton3);
 
-        JPanel jPanel4 = new JPanel(new FlowLayout(2, 15, 0));
+        JPanel jPanel4 = new JPanel(new BorderLayout(8, 4));
         jPanel4.setBackground(UIHelper.PANEL_BG);
 
-        this.lowStockPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 4));
-        this.lowStockPanel.setBackground(UIHelper.PANEL_BG);
+        Color lowStockBackground = new Color(254, 242, 242);
+        this.lowStockPanel = new JPanel(new BorderLayout(0, 4));
+        this.lowStockPanel.setBackground(lowStockBackground);
         this.lowStockPanel.setVisible(false);
-        this.lowStockPanel.setBorder(BorderFactory.createEmptyBorder(2, 0, 0, 0));
+        this.lowStockPanel.setPreferredSize(new Dimension(190, 58));
+        this.lowStockPanel.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(UIHelper.BRAND_RED),
+            BorderFactory.createEmptyBorder(6, 7, 6, 7)
+        ));
 
-        this.lowStockLabel = new JLabel();
-        this.lowStockLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
-        this.lowStockLabel.setForeground(new Color(255, 183, 77));
-        this.lowStockLabel.setHorizontalAlignment(SwingConstants.CENTER);
-        this.lowStockPanel.add(this.lowStockLabel);
+        JLabel lowStockTitle = new JLabel("LOW STOCK");
+        lowStockTitle.setFont(new Font("SansSerif", Font.BOLD, 13));
+        lowStockTitle.setForeground(UIHelper.BRAND_RED_DARK);
+        this.lowStockPanel.add(lowStockTitle, BorderLayout.NORTH);
+
+        this.lowStockListModel = new DefaultListModel<>();
+        this.lowStockList = new JList<>(this.lowStockListModel);
+        this.lowStockList.setFont(new Font("SansSerif", Font.BOLD, 13));
+        this.lowStockList.setForeground(UIHelper.TEXT_PRIMARY);
+        this.lowStockList.setBackground(lowStockBackground);
+        this.lowStockList.setVisibleRowCount(1);
+        this.lowStockList.setFocusable(false);
+        JScrollPane lowStockScrollPane = new JScrollPane(this.lowStockList);
+        lowStockScrollPane.setBorder(BorderFactory.createEmptyBorder());
+        lowStockScrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        lowStockScrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
+        lowStockScrollPane.getViewport().setBackground(lowStockBackground);
+        this.lowStockPanel.add(lowStockScrollPane, BorderLayout.CENTER);
 
         this.subtotalLabel = new JLabel("Subtotal: Rs. 0.00");
         this.subtotalLabel.setFont(new Font("SansSerif", 1, 14));
@@ -361,22 +419,25 @@ extends JPanel {
 
         this.totalLabel = new JLabel("TOTAL: Rs. 0.00");
         this.totalLabel.setFont(new Font("SansSerif", 1, 22));
-        this.totalLabel.setForeground(UIHelper.BKR_GOLD_BRIGHT);
+        this.totalLabel.setForeground(UIHelper.BRAND_AMBER);
 
-        JButton saveOnlyButton = UIHelper.createButton("Save Only", UIHelper.BKR_RED, Color.WHITE, 15);
+        JButton saveOnlyButton = UIHelper.createButton("Save Only", UIHelper.BRAND_RED, Color.WHITE, 15);
         saveOnlyButton.setPreferredSize(new Dimension(150, 42));
         saveOnlyButton.addActionListener(actionEvent -> this.saveOrder(false));
 
-        JButton savePrintButton = UIHelper.createButton("Save & Print", UIHelper.BKR_RED, Color.WHITE, 15);
+        JButton savePrintButton = UIHelper.createButton("Save & Print", UIHelper.BRAND_RED, Color.WHITE, 15);
         savePrintButton.setPreferredSize(new Dimension(180, 42));
         savePrintButton.addActionListener(actionEvent -> this.saveOrder(true));
 
-        jPanel4.add(this.lowStockPanel);
-        jPanel4.add(this.subtotalLabel);
-        jPanel4.add(this.totalLabel);
-        jPanel4.add(saveOnlyButton);
-        jPanel4.add(savePrintButton);
-        this.refreshLowStockWarnings();
+        JPanel totalsAndActionsPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 15, 0));
+        totalsAndActionsPanel.setBackground(UIHelper.PANEL_BG);
+        totalsAndActionsPanel.add(this.subtotalLabel);
+        totalsAndActionsPanel.add(this.totalLabel);
+        totalsAndActionsPanel.add(saveOnlyButton);
+        totalsAndActionsPanel.add(savePrintButton);
+
+        jPanel4.add(this.lowStockPanel, BorderLayout.WEST);
+        jPanel4.add(totalsAndActionsPanel, BorderLayout.CENTER);
 
         jPanel2.add((Component)jPanel3, "Center");
         jPanel2.add((Component)jPanel4, "South");
@@ -390,30 +451,39 @@ extends JPanel {
             List<model.InventoryItem> lowStockItems = this.inventoryDAO.getLowStockItems();
             if (lowStockItems == null || lowStockItems.isEmpty()) {
                 this.lowStockPanel.setVisible(false);
-                this.lowStockLabel.setText("");
+                this.lowStockListModel.clear();
                 return;
             }
 
-            StringBuilder text = new StringBuilder("Low Stock: ");
-            for (int i = 0; i < lowStockItems.size(); i++) {
-                model.InventoryItem item = lowStockItems.get(i);
-                if (i > 0) {
-                    text.append("  |  ");
-                }
-                text.append(item.getItemName()).append(" (").append(item.getQuantity()).append(")");
+            this.lowStockListModel.clear();
+            for (model.InventoryItem item : lowStockItems) {
+                this.lowStockListModel.addElement(item.getItemName() + " (" + item.getQuantity() + ")");
             }
-            this.lowStockLabel.setText(text.toString());
+            int visibleRows = Math.min(lowStockItems.size(), 4);
+            this.lowStockList.setVisibleRowCount(visibleRows);
+            this.lowStockPanel.setPreferredSize(new Dimension(190, 38 + visibleRows * 20));
             this.lowStockPanel.setVisible(true);
+            this.lowStockPanel.revalidate();
+            this.revalidate();
         }
         catch (Exception exception) {
             this.lowStockPanel.setVisible(false);
-            this.lowStockLabel.setText("");
+            this.lowStockListModel.clear();
         }
     }
 
     public void refreshMenuItems() {
         if (this.categoryListPanel == null) {
             return;
+        }
+        try {
+            this.updatingMenuMode = true;
+            boolean offers = "offers".equals(this.menuDAO.getActiveMenuMode());
+            this.menuModeCombo.setSelectedIndex(offers ? 1 : 0);
+        } catch (RuntimeException exception) {
+            System.err.println("Could not load active menu mode: " + exception.getMessage());
+        } finally {
+            this.updatingMenuMode = false;
         }
         this.rawMenuItems = this.menuDAO.getAllActiveMenuItems();
         this.displayedSizes.clear();
@@ -431,7 +501,7 @@ extends JPanel {
         this.activeCategoryBtn = null;
         if (this.categorizedItems.isEmpty()) {
             JLabel noItemsLabel = new JLabel("<html><center>No menu items.<br>Add from Menu<br>Management tab.</center></html>");
-            noItemsLabel.setForeground(Color.WHITE);
+            noItemsLabel.setForeground(UIHelper.TEXT_PRIMARY);
             noItemsLabel.setFont(new Font("SansSerif", 2, 13));
             noItemsLabel.setAlignmentX(0.5f);
             this.categoryListPanel.add(noItemsLabel);
@@ -453,8 +523,8 @@ extends JPanel {
     private JButton createCategoryTabButton(String string) {
         JButton jButton = new JButton("\u25B8  " + string);
         jButton.setFont(new Font("SansSerif", Font.BOLD, 13));
-        jButton.setForeground(new Color(255, 238, 215));
-        jButton.setBackground(new Color(91, 57, 43));
+        jButton.setForeground(UIHelper.TEXT_PRIMARY);
+        jButton.setBackground(UIHelper.PANEL_BG);
         jButton.setFocusPainted(false);
         jButton.setBorderPainted(false);
         jButton.setOpaque(true);
@@ -472,13 +542,13 @@ extends JPanel {
 
     private void selectCategory(String string, JButton jButton) {
         if (this.activeCategoryBtn != null) {
-            this.activeCategoryBtn.setBackground(new Color(91, 57, 43));
-            this.activeCategoryBtn.setForeground(new Color(255, 238, 215));
+            this.activeCategoryBtn.setBackground(UIHelper.PANEL_BG);
+            this.activeCategoryBtn.setForeground(UIHelper.TEXT_PRIMARY);
             this.activeCategoryBtn.setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 6));
         }
-        jButton.setBackground(UIHelper.BKR_RED);
+        jButton.setBackground(UIHelper.BRAND_RED);
         jButton.setForeground(Color.WHITE);
-        jButton.setBorder(BorderFactory.createMatteBorder(0, 4, 0, 0, UIHelper.BKR_GOLD_BRIGHT));
+        jButton.setBorder(BorderFactory.createMatteBorder(0, 4, 0, 0, UIHelper.BRAND_AMBER));
         this.activeCategoryBtn = jButton;
         this.renderCategoryProducts(string);
     }
@@ -505,10 +575,11 @@ extends JPanel {
 
     private JPanel createProductCard(String string, List<MenuItem> list, String categoryName) {
         boolean bl;
-        boolean pizzaCategory = categoryName.equalsIgnoreCase("Pizza");
-        boolean halfFullCategory = categoryName.equalsIgnoreCase("BKR Special Karahi") || categoryName.equalsIgnoreCase("BKR Handi (Boneless)");
+        boolean pizzaCategory = categoryName.equalsIgnoreCase("Pizza")
+            || categoryName.equalsIgnoreCase("Pizza Club Special");
+        boolean halfFullCategory = false;
         JPanel jPanel = new JPanel(new BorderLayout(6, 6));
-        jPanel.setBackground(Color.WHITE);
+        jPanel.setBackground(UIHelper.CARD_BG);
         jPanel.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createLineBorder(UIHelper.BORDER_DARK, 1),
             BorderFactory.createEmptyBorder(10, 10, 10, 10)
@@ -516,7 +587,7 @@ extends JPanel {
 
         JLabel jLabel = new JLabel(string, SwingConstants.CENTER);
         jLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
-        jLabel.setForeground(UIHelper.BKR_RED);
+        jLabel.setForeground(UIHelper.BRAND_RED);
         jPanel.add((Component)jLabel, "North");
         int titleWidth = jLabel.getFontMetrics(jLabel.getFont()).stringWidth(string);
 
@@ -531,10 +602,7 @@ extends JPanel {
                 String size = menuItem.getSize();
                 if (size == null || size.isBlank() || size.equalsIgnoreCase("None")) {
                     if (pizzaCategory) {
-                        boolean crownCrust = string.equalsIgnoreCase("Crown Crust");
-                        String[] pizzaSizes = crownCrust
-                            ? new String[]{"Medium", "Large", "XL"}
-                            : new String[]{"Small", "Medium", "Large", "XL"};
+                        String[] pizzaSizes = new String[]{"Small", "Medium", "Large", "XL"};
                         size = pizzaSizes[Math.min(variantIndex, pizzaSizes.length - 1)];
                     } else if (halfFullCategory) {
                         String[] halfFullSizes = new String[]{"Half", "Full"};
@@ -548,7 +616,13 @@ extends JPanel {
                 }
             }
             if (pizzaCategory || halfFullCategory) {
-                variants.sort((left, right) -> left.getPrice().compareTo(right.getPrice()));
+                variants.sort((left, right) -> {
+                    if (pizzaCategory) {
+                        int sizeOrder = Integer.compare(pizzaSizeOrder(left.getSize()), pizzaSizeOrder(right.getSize()));
+                        if (sizeOrder != 0) return sizeOrder;
+                    }
+                    return left.getPrice().compareTo(right.getPrice());
+                });
             }
             jPanel2.setLayout(new GridLayout(variants.size(), 1, 4, 4));
             for (int variantIndex = 0; variantIndex < variants.size(); variantIndex++) {
@@ -556,10 +630,7 @@ extends JPanel {
                 String string2 = menuItem.getSize();
                 if (string2 == null || string2.isBlank() || string2.equalsIgnoreCase("None")) {
                     if (pizzaCategory) {
-                        boolean crownCrust = string.equalsIgnoreCase("Crown Crust");
-                        String[] pizzaSizes = crownCrust
-                            ? new String[]{"Medium", "Large", "XL"}
-                            : new String[]{"Small", "Medium", "Large", "XL"};
+                        String[] pizzaSizes = new String[]{"Small", "Medium", "Large", "XL"};
                         string2 = pizzaSizes[Math.min(variantIndex, pizzaSizes.length - 1)];
                     } else if (halfFullCategory) {
                         String[] halfFullSizes = new String[]{"Half", "Full"};
@@ -569,27 +640,27 @@ extends JPanel {
                     }
                 }
                 this.displayedSizes.put(menuItem.getMenuItemId(), string2);
-                String string3 = "<html><font color='#4b3024'><b>" + string2 + "</b></font> &nbsp;—&nbsp; <font color='#a66c0d'><b>Rs. " + menuItem.getPrice().toPlainString() + "</b></font></html>";
+                String string3 = "<html><font color='#1f2937'><b>" + string2 + "</b></font> &nbsp;—&nbsp; <font color='#824300'><b>Rs. " + menuItem.getPrice().toPlainString() + "</b></font></html>";
                 final JButton jButton = new JButton(string3);
                 jButton.setFont(new Font("SansSerif", Font.PLAIN, 12));
-                jButton.setBackground(new Color(255, 249, 240));
-                jButton.setForeground(UIHelper.TEXT_WHITE);
+                jButton.setBackground(UIHelper.CARD_BG);
+                jButton.setForeground(UIHelper.TEXT_PRIMARY);
                 jButton.setFocusPainted(false);
                 jButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
                 jButton.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(UIHelper.BKR_RED_DARK, 1),
+                    BorderFactory.createLineBorder(UIHelper.BRAND_RED_DARK, 1),
                     BorderFactory.createEmptyBorder(5, 8, 5, 8)
                 ));
                 jButton.addMouseListener(new MouseAdapter(){
 
                     @Override
                     public void mouseEntered(MouseEvent mouseEvent) {
-                        jButton.setBackground(new Color(250, 224, 211));
+                        jButton.setBackground(new Color(255, 242, 242));
                     }
 
                     @Override
                     public void mouseExited(MouseEvent mouseEvent) {
-                        jButton.setBackground(new Color(255, 249, 240));
+                        jButton.setBackground(UIHelper.CARD_BG);
                     }
                 });
                 jButton.addActionListener(actionEvent -> this.addItemToOrder(menuItem));
@@ -607,7 +678,7 @@ extends JPanel {
             String string4 = "<html><font color='#ffffff'><b>Rs. " + menuItem.getPrice().toPlainString() + "</b></font></html>";
             final JButton jButton = new JButton(string4);
             jButton.setFont(new Font("SansSerif", Font.BOLD, 14));
-            jButton.setBackground(UIHelper.BKR_RED);
+            jButton.setBackground(UIHelper.BRAND_RED);
             jButton.setForeground(Color.WHITE);
             jButton.setFocusPainted(false);
             jButton.setOpaque(true);
@@ -618,12 +689,12 @@ extends JPanel {
 
                 @Override
                 public void mouseEntered(MouseEvent mouseEvent) {
-                    jButton.setBackground(UIHelper.BKR_RED_HOVER);
+                    jButton.setBackground(UIHelper.BRAND_RED_HOVER);
                 }
 
                 @Override
                 public void mouseExited(MouseEvent mouseEvent) {
-                    jButton.setBackground(UIHelper.BKR_RED);
+                    jButton.setBackground(UIHelper.BRAND_RED);
                 }
             });
             jButton.addActionListener(actionEvent -> this.addItemToOrder(menuItem));
@@ -820,4 +891,3 @@ extends JPanel {
         }
     }
 }
-

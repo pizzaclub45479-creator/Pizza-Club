@@ -64,7 +64,13 @@ public class StockInDAO {
 
     public List<StockIn> getBillsBetween(LocalDate localDate, LocalDate localDate2) {
         try {
-            String string = ApiClient.get("/stock-in?from=" + localDate.toString() + "&to=" + localDate2.toString());
+            StringBuilder path = new StringBuilder("/stock-in");
+            List<String> filters = new ArrayList<>();
+            if (localDate != null) filters.add("from=" + localDate);
+            if (localDate2 != null) filters.add("to=" + localDate2);
+            if (!filters.isEmpty()) path.append("?").append(String.join("&", filters));
+
+            String string = ApiClient.get(path.toString());
             ArrayList<StockIn> arrayList = new ArrayList<StockIn>();
             List<Map<String, Object>> list = SimpleJson.parseArray(string);
             for (Map<String, Object> map : list) {
@@ -79,8 +85,7 @@ public class StockInDAO {
             return arrayList;
         }
         catch (Exception exception) {
-            System.err.println("Warning: Failed to fetch bills: " + exception.getMessage());
-            return new ArrayList<StockIn>();
+            throw new RuntimeException("Failed to fetch stock-in bills: " + exception.getMessage(), exception);
         }
     }
 

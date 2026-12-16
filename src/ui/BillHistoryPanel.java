@@ -11,16 +11,18 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.StringJoiner;
 import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
-import javax.swing.border.TitledBorder;
+import javax.swing.JTextField;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import model.StockIn;
@@ -30,12 +32,15 @@ import util.UIHelper;
 public class BillHistoryPanel
 extends JPanel {
     private final StockInDAO stockInDAO = new StockInDAO();
+    private final JTextField fromField = new JTextField(LocalDate.now().withDayOfMonth(1).toString(), 10);
+    private final JTextField toField = new JTextField(LocalDate.now().toString(), 10);
+    private final JLabel statusLabel = new JLabel(" ");
     private DefaultTableModel tableModel;
     private JTable table;
 
     public BillHistoryPanel() {
         this.setLayout(new BorderLayout(12, 12));
-        this.setBackground(UIHelper.DARK_BG);
+        this.setBackground(UIHelper.PAGE_BG);
         this.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         this.add((Component)this.buildFilterBar(), "North");
         this.add((Component)this.buildTable(), "Center");
@@ -44,21 +49,36 @@ extends JPanel {
     }
 
     private JComponent buildFilterBar() {
-        JPanel jPanel = new JPanel(new FlowLayout(0, 12, 8));
+        JPanel jPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 6));
         jPanel.setBackground(UIHelper.PANEL_BG);
         jPanel.setBorder(UIHelper.createCustomTitledBorder("Filter Purchase History"));
 
-        JButton jButton = UIHelper.createButton("Today's Purchases", UIHelper.BKR_RED, Color.WHITE, 14);
-        jButton.setPreferredSize(new Dimension(170, 36));
-        jButton.addActionListener(actionEvent -> this.loadBills(LocalDate.now(), LocalDate.now()));
+        styleDateField(fromField);
+        styleDateField(toField);
+        jPanel.add(label("From"));
+        jPanel.add(fromField);
+        jPanel.add(label("To"));
+        jPanel.add(toField);
 
-        JButton jButton2 = UIHelper.createButton("Show All (Last 90 Days)", new Color(60, 60, 80), Color.WHITE, 14);
-        jButton2.setPreferredSize(new Dimension(210, 36));
-        jButton2.addActionListener(actionEvent -> this.loadBills(LocalDate.now().minusDays(90L), LocalDate.now()));
+        JButton applyButton = UIHelper.createButton("Apply Filter", UIHelper.BRAND_RED, Color.WHITE, 13);
+        applyButton.addActionListener(actionEvent -> this.applyFilter());
+        jPanel.add(applyButton);
 
-        jPanel.add(jButton);
-        jPanel.add(jButton2);
+        JButton showAllButton = UIHelper.createButton("Show All", new Color(60, 60, 80), Color.WHITE, 13);
+        showAllButton.addActionListener(actionEvent -> this.showAll());
+        jPanel.add(showAllButton);
         return jPanel;
+    }
+
+    private void styleDateField(JTextField field) {
+        UIHelper.styleTextField(field);
+        field.setPreferredSize(new Dimension(112, 32));
+    }
+
+    private JLabel label(String text) {
+        JLabel label = new JLabel(text);
+        label.setForeground(UIHelper.TEXT_PRIMARY);
+        return label;
     }
 
     private JComponent buildTable() {
@@ -81,7 +101,7 @@ extends JPanel {
                 this.setHorizontalAlignment(4);
                 this.setFont(this.getFont().deriveFont(Font.BOLD));
                 if (!bl) {
-                    this.setForeground(UIHelper.BKR_GOLD_BRIGHT);
+                    this.setForeground(UIHelper.BRAND_AMBER);
                 }
                 return component;
             }
@@ -99,30 +119,80 @@ extends JPanel {
     }
 
     private JComponent buildActionBar() {
-        JPanel jPanel = new JPanel(new FlowLayout(2, 12, 8));
-        jPanel.setBackground(UIHelper.DARK_BG);
+        JPanel jPanel = new JPanel(new BorderLayout(8, 0));
+        jPanel.setBackground(UIHelper.PAGE_BG);
 
-        JButton jButton = UIHelper.createButton("View / Reprint Selected Bill", UIHelper.BKR_RED, Color.WHITE, 14);
+        statusLabel.setForeground(UIHelper.TEXT_MUTED);
+        jPanel.add(statusLabel, BorderLayout.CENTER);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 8));
+        actions.setBackground(UIHelper.PAGE_BG);
+        JButton jButton = UIHelper.createButton("View / Reprint Selected Bill", UIHelper.BRAND_RED, Color.WHITE, 14);
         jButton.setPreferredSize(new Dimension(270, 38));
         jButton.addActionListener(actionEvent -> this.reprintSelected());
-        jPanel.add(jButton);
+        actions.add(jButton);
+        jPanel.add(actions, BorderLayout.EAST);
         return jPanel;
     }
 
     public void refresh() {
-        this.loadBills(LocalDate.now().minusDays(90L), LocalDate.now());
+        LocalDate today = LocalDate.now();
+        fromField.setText(today.withDayOfMonth(1).toString());
+        toField.setText(today.toString());
+        loadBills(today.withDayOfMonth(1), today);
+    }
+
+    private void applyFilter() {
+        try {
+            LocalDate from = parseOptionalDate(fromField.getText(), "From");
+            LocalDate to = parseOptionalDate(toField.getText(), "To");
+            if (from != null && to != null && from.isAfter(to)) {
+                throw new IllegalArgumentException("The From date must not be after the To date.");
+            }
+            loadBills(from, to);
+        } catch (IllegalArgumentException exception) {
+            showFilterError(exception.getMessage());
+        }
+    }
+
+    private void showAll() {
+        fromField.setText("");
+        toField.setText("");
+        loadBills(null, null);
+    }
+
+    private LocalDate parseOptionalDate(String value, String field) {
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) return null;
+        try {
+            return LocalDate.parse(trimmed);
+        } catch (DateTimeParseException exception) {
+            throw new IllegalArgumentException(field + " date must use YYYY-MM-DD format.");
+        }
+    }
+
+    private void showFilterError(String message) {
+        statusLabel.setForeground(UIHelper.BRAND_RED_DARK);
+        statusLabel.setText("Error: " + message);
     }
 
     private void loadBills(LocalDate localDate, LocalDate localDate2) {
-        this.tableModel.setRowCount(0);
-        List<StockIn> list = this.stockInDAO.getBillsBetween(localDate, localDate2);
-        for (StockIn stockIn : list) {
-            StockIn detailedStockIn = this.stockInDAO.getBillWithItems(stockIn.getStockInId());
-            StringJoiner items = new StringJoiner(", ");
-            if (detailedStockIn != null && detailedStockIn.getItems() != null) {
-                detailedStockIn.getItems().forEach(item -> items.add(item.getItemName() + " (" + item.getQuantity().stripTrailingZeros().toPlainString() + ")"));
+        try {
+            List<StockIn> list = this.stockInDAO.getBillsBetween(localDate, localDate2);
+            this.tableModel.setRowCount(0);
+            for (StockIn stockIn : list) {
+                StockIn detailedStockIn = this.stockInDAO.getBillWithItems(stockIn.getStockInId());
+                StringJoiner items = new StringJoiner(", ");
+                if (detailedStockIn != null && detailedStockIn.getItems() != null) {
+                    detailedStockIn.getItems().forEach(item -> items.add(item.getItemName() + " (" + item.getQuantity().stripTrailingZeros().toPlainString() + ")"));
+                }
+                this.tableModel.addRow(new Object[]{stockIn.getStockInId(), stockIn.getBillNo(), stockIn.getStockDate(), items.toString(), stockIn.getTotalAmount()});
             }
-            this.tableModel.addRow(new Object[]{stockIn.getStockInId(), stockIn.getBillNo(), stockIn.getStockDate(), items.toString(), stockIn.getTotalAmount()});
+            statusLabel.setForeground(UIHelper.TEXT_MUTED);
+            statusLabel.setText(list.size() + " purchase bill(s)");
+        } catch (RuntimeException exception) {
+            statusLabel.setForeground(UIHelper.BRAND_RED_DARK);
+            statusLabel.setText("Error: " + exception.getMessage());
         }
     }
 

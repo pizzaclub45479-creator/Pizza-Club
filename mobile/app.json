@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Pizza Club",
+    "slug": "pizza-club-monitor",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F3F5F7",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.pizzaclub.fastfood.monitor",
+      "permissions": ["POST_NOTIFICATIONS"]
+    },
+    "ios": {
+      "bundleIdentifier": "com.pizzaclub.fastfood.monitor"
+    },
+    "plugins": ["expo-notifications"]
+  }
+}

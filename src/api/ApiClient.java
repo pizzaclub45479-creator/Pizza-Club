@@ -15,8 +15,8 @@ import java.util.Properties;
 
 public class ApiClient {
     private static final String CONFIG_FILE = "config.properties";
-    private static String serverUrl = "https://bkr-fastfood-backend-6snv.onrender.com/api";
-    private static String serverHost = "bkr-fastfood-backend-6snv.onrender.com";
+    private static String serverUrl = "https://pizzaclub-api.onrender.com/api";
+    private static String serverHost = "pizzaclub-api.onrender.com";
     private static int serverPort = 443;
     private static volatile boolean offlineMode;
     private static final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(6L)).build();

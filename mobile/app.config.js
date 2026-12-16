@@ -14,7 +14,7 @@ export default {
       bundleIdentifier: 'com.pizzaclub.fastfood.monitor'
     },
     extra: {
-      apiUrl: process.env.EXPO_PUBLIC_API_URL || 'https://bkr-fastfood-backend-6snv.onrender.com/api',
+      apiUrl: process.env.EXPO_PUBLIC_API_URL || 'https://pizzaclub-api.onrender.com/api',
       eas: {
         projectId: '22a6bc1d-04a2-477d-900f-e5871abad1dd'
       }

@@ -693,13 +693,13 @@ api.post('/orders', async (req, res) => {
            AND customer_name = $2 AND order_type = $3 AND table_number = $4 AND payment_type = $5
            AND subtotal = $6 AND discount = $7 AND delivery_charge = $8
            AND service_charge_percent = $9 AND service_charge = $10 AND total_amount = $11
-           AND status = $12
+           AND status = $12 AND ABS(EXTRACT(EPOCH FROM (order_time - COALESCE($13::time, (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Karachi')::time)))) < 1
          ORDER BY order_time, order_id`,
         [
           b.orderDate || null, b.customerName || '', b.orderType || 'Dine In',
           b.tableNumber || '', b.paymentType || 'Cash', number(b.subtotal),
           number(b.discount), number(b.deliveryCharge), number(b.serviceChargePercent),
-          number(b.serviceCharge), number(b.totalAmount), b.status || 'Completed'
+          number(b.serviceCharge), number(b.totalAmount), b.status || 'Completed', b.orderTime || null
         ]
       )).rows;
 

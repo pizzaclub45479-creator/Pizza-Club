@@ -25,7 +25,7 @@ The health endpoint is `GET /health`.
 ## Order payment type
 
 - `PUT /api/orders/:id/payment-type` updates an order’s payment type. Send `{ "paymentType": "Cash" }`; supported values are `Cash`, `Card`, and `Online`. The response includes the order ID, order number, date, payment type, and total amount.
-- The desktop client warns before saving or syncing an order whose same-day customer, order type, table, payment type, totals, and items exactly match an existing order. A deliberate repeat requires explicit confirmation. The backend still treats a retry with the same offline client order ID as the same operation.
+- The backend warns before saving or syncing an order when its same-day customer, order type, table, payment type, totals, and items match an existing order within less than one second. A time difference of one second or more is treated as a separate order. The backend still treats a retry with the same offline client order ID as the same operation.
 
 ## Regular menu and opening offers
 
